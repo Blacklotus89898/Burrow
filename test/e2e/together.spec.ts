@@ -1,53 +1,13 @@
-import { type ChildProcess, execSync, spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
-import { networkInterfaces, tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { type Browser, expect, type Page, test } from '@playwright/test';
+import { networkInterfaces } from 'node:os';
+import { expect, type Page, test } from '@playwright/test';
+import { freshServer, join_, PORT, start, stop, visit } from './server.ts';
 
-const PORT = 5198;
-let data: string;
-let server: ChildProcess | null = null;
-
-async function start() {
-  server = spawn('node', ['dist/main.mjs'], {
-    env: { ...process.env, PORT: String(PORT), BURROW_PASSWORD: 'let me in', BURROW_DATA: data },
-    stdio: 'inherit',
-  });
-  await expect.poll(() => fetch(`http://127.0.0.1:${PORT}/health`).then((r) => r.status, () => 0)).toBe(200);
-}
-async function stop() {
-  const p = server;
-  server = null;
-  if (!p || p.exitCode !== null) return;
-  await new Promise((done) => p.once('exit', done).kill());
-}
-
-test.beforeAll(() => void execSync('npm run build', { stdio: 'ignore' }));
-test.beforeEach(async () => {
-  data = mkdtempSync(join(tmpdir(), 'burrow-e2e-'));
-  await start();
-});
-test.afterEach(async ({ browser }) => {
-  // Open pages would reconnect to the next test's server and take the names.
-  for (const c of browser.contexts()) await c.close();
-  await stop();
-});
+freshServer();
 
 const online = (p: Page) => p.evaluate(() => [...(window as any).burrow.online()].sort());
 const me = (p: Page) => p.evaluate(() => structuredClone((window as any).burrow.me()));
 const block = (p: Page, x: number, y: number) => p.evaluate(([a, b]) => (window as any).burrow.block(a, b), [x, y]);
 
-async function visit(browser: Browser, host = '127.0.0.1') {
-  const page = await (await browser.newContext()).newPage();
-  page.on('pageerror', (e) => expect(String(e)).toBe(''));
-  await page.goto(`http://${host}:${PORT}/?debug`);
-  return page;
-}
-async function join_(page: Page, name: string, password = 'let me in') {
-  await page.getByLabel('Name').fill(name);
-  await page.getByLabel('Password').fill(password);
-  await page.getByRole('button', { name: 'Join' }).click();
-}
 /** Chooses Burrow on the game page. */
 const inGame = async (p: Page) => {
   await p.getByRole('button', { name: 'Play Burrow' }).click();

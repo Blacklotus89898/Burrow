@@ -1,4 +1,5 @@
 import { STEP, stepsDue } from '../../shared/loop.ts';
+import { between, SHOW_LATE, type Track } from '../track.ts';
 import type { OpenView } from '../view.ts';
 import { Hud } from './hud.ts';
 import { Controls } from './input.ts';
@@ -6,10 +7,6 @@ import type { BurrowMsg } from './messages.ts';
 import { Predictor } from './predict.ts';
 import { type Figure, Renderer } from './render.ts';
 import type { Input } from './rules.ts';
-
-const SHOW_LATE = 100; // ms: others are drawn slightly in the past, so that they move smoothly
-
-type Track = { at: number; x: number; y: number }[];
 
 const PAGE = `
   <canvas id="view"></canvas>
@@ -157,12 +154,3 @@ export const openBurrow: OpenView = (root, name) => {
     },
   };
 };
-
-function between(t: Track, at: number): { x: number; y: number } {
-  const i = t.findIndex((p) => p.at >= at);
-  if (i <= 0) return i === 0 ? t[0] : t[t.length - 1];
-  const a = t[i - 1];
-  const b = t[i];
-  const k = (at - a.at) / (b.at - a.at || 1);
-  return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
-}

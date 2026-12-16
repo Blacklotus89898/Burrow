@@ -245,3 +245,111 @@ body.out #game {
 .cards button:focus-visible {
   outline: 2px solid #ffd257;
 }
+
+.fuse {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template: 52px minmax(0, 1fr) / 190px minmax(0, 1fr);
+  padding: 0 14px 10px;
+  background: #171b2c;
+}
+.fuse aside {
+  grid-area: 1 / 1 / 3;
+  padding: 52px 14px 0 0;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+.seat {
+  padding: 8px 10px;
+  display: grid;
+  border-left: 6px solid;
+  background: #10131fcc;
+  overflow-wrap: anywhere;
+}
+.seat span {
+  color: #ffd257;
+  letter-spacing: 3px;
+}
+.seat small {
+  color: #a9b4d6;
+  font-weight: 400;
+}
+.seat.out {
+  opacity: 0.45;
+}
+.seat.out b {
+  text-decoration: line-through;
+}
+.clock {
+  align-self: center;
+  justify-self: center;
+  font-size: 22px;
+  white-space: pre;
+}
+.clock.late {
+  color: #ff9d8a;
+}
+.field {
+  grid-area: 2 / 2;
+  display: grid;
+  place-content: start center;
+}
+.field canvas {
+  display: block;
+}
+.board,
+.fuse .note {
+  grid-area: 2 / 2;
+  place-self: center;
+  z-index: 1;
+  background: #10131ff2;
+  border: 3px solid #2c3350;
+}
+.fuse .note {
+  margin: 0;
+  padding: 14px 24px;
+  align-self: start;
+  margin-top: 12px;
+  font-size: 22px;
+  color: #ffd257;
+}
+.board {
+  width: 340px;
+  padding: 18px 24px;
+  display: grid;
+  gap: 12px;
+}
+.board h2,
+.board p,
+.board ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.board h2 {
+  color: #ffd257;
+}
+.board .ready {
+  color: #a9d6ab;
+}
+.board p {
+  font-weight: 400;
+}
+.board .keys {
+  color: #a9b4d6;
+}
+.board button {
+  padding: 10px;
+  border: 0;
+  background: #58a843;
+  color: #0e1a0a;
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+.board button.on {
+  background: #3d4a73;
+  color: inherit;
+}
