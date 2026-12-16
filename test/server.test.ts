@@ -11,6 +11,7 @@ import { Game } from '../src/games/burrow/game.ts';
 import { PROTOCOL, type ServerMsg } from '../src/shared/protocol.ts';
 import { NEUTRAL } from '../src/games/burrow/rules.ts';
 import { BurrowRoom } from '../src/games/burrow/room.ts';
+import { FuseRooms } from '../src/games/fuse/rooms.ts';
 import { generate } from '../src/games/burrow/worldgen.ts';
 
 const PASSWORD = 'correct-horse';
@@ -18,6 +19,7 @@ let server: Awaited<ReturnType<typeof startServer>>;
 let game: Game;
 let names: Names;
 let hub: Hub;
+let fuse: FuseRooms;
 const open: WebSocket[] = [];
 
 function client() {
@@ -58,7 +60,8 @@ beforeEach(async () => {
   writeFileSync(join(root, 'client/index.html'), '<title>Burrow</title>');
   writeFileSync(join(root, 'client/assets/a.js'), '1');
   game = new Game(generate(1, 512, 256));
-  hub = new Hub({ burrow: new BurrowRoom(game) });
+  fuse = new FuseRooms(1);
+  hub = new Hub({ burrow: new BurrowRoom(game), fuse });
   names = await Names.open(join(root, 'data'), []);
   server = await startServer({ port: 0, password: PASSWORD, hub, names, staticDir: join(root, 'client') });
 });
@@ -112,6 +115,27 @@ test('garbage, a 5 KB message and 100 messages at once close only that connectio
   await vi.waitFor(() => expect(steps(good)).toBeGreaterThan(n + 5));
   expect(good.closed).toBe(0);
   expect(game.online()).toEqual(['Good']);
+});
+
+test('a fault in a bomber room: its people get the game page, Burrow goes on', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const a = client();
+  const b = client();
+  await a.play('Steve');
+  await b.join('Alex');
+  b.send({ t: 'open', game: 'fuse' });
+  await vi.waitFor(() => expect(b.got.at(-1)).toMatchObject({ t: 'play', game: 'fuse', m: { t: 'state', phase: 'wait' } }));
+  fuse.rooms[0].step = () => {
+    throw new Error('broken');
+  };
+  await vi.waitFor(() => expect(b.got.at(-1)).toMatchObject({ t: 'lobby', closed: [], why: 'fault' }));
+  const before = steps(a);
+  await vi.waitFor(() => expect(steps(a)).toBeGreaterThan(before + 5));
+  expect([a.closed, b.closed]).toEqual([0, 0]);
+  b.send({ t: 'open', game: 'fuse' });
+  await vi.waitFor(() => expect(b.got.at(-1)).toMatchObject({ t: 'play', game: 'fuse' }));
+  expect(log).toHaveBeenCalledTimes(1);
+  log.mockRestore();
 });
 
 test('metrics count everybody on the server, and the people in each game', async () => {

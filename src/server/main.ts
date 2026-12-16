@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { Game } from '../games/burrow/game.ts';
 import { BurrowRoom } from '../games/burrow/room.ts';
 import { generate } from '../games/burrow/worldgen.ts';
+import { FuseRooms } from '../games/fuse/rooms.ts';
 import { startServer } from './http.ts';
 import { Hub, shouldRestart } from '../shared/hub.ts';
 import { Names } from './names.ts';
@@ -29,7 +30,7 @@ async function main() {
   const names = await Names.open(dir, old);
   const game = new Game(world, players);
   const saver = new Saver(dir, () => ({ seed, world, players: game.players(), keyOf: (n) => names.find(n)?.keyHash ?? '' }));
-  const hub = new Hub({ burrow: new BurrowRoom(game) });
+  const hub = new Hub({ burrow: new BurrowRoom(game), fuse: new FuseRooms(Date.now()) });
   const server = await startServer({
     port: Number(env.PORT ?? 8080),
     host: env.BURROW_HOST,
