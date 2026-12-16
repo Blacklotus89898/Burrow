@@ -1,0 +1,106 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { BlockList } from 'node:net';
+import type { AddressInfo } from 'node:net';
+import { extname, join } from 'node:path';
+import type { Game } from '../shared/game.ts';
+import { runLoop } from '../shared/loop.ts';
+import { Auth } from './auth.ts';
+import { attachSockets } from './sockets.ts';
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.png': 'image/png',
+};
+
+export interface ServerOptions {
+  port: number;
+  password: string;
+  game: Game;
+  staticDir: string;
+  /** Address range of the gateway, such as 10.42.0.0/16. Only it may say who the visitor is. */
+  trustedProxy?: string;
+  /** Extra lines for /metrics. */
+  metrics?: () => string;
+}
+
+export async function startServer(o: ServerOptions): Promise<{ port: number; close(): Promise<void> }> {
+  const auth = new Auth(o.password);
+  // All files are read at the start, so a request can never reach any other file.
+  const files = new Map<string, Buffer>();
+  for (const f of readdirSync(o.staticDir, { recursive: true, withFileTypes: true })) {
+    if (!f.isFile()) continue;
+    const full = join(f.parentPath, f.name);
+    files.set(full.slice(o.staticDir.length).replaceAll('\\', '/'), readFileSync(full));
+  }
+
+  let slowest = 0;
+  const metrics = () => {
+    const text = [
+      `burrow_players ${o.game.online().length}`,
+      `burrow_step_seconds_max ${(slowest / 1000).toFixed(6)}`,
+      o.metrics?.() ?? '',
+    ].join('\n');
+    slowest = 0;
+    return text.trimEnd() + '\n';
+  };
+
+  const http = createServer((req, res) => {
+    const path = (req.url ?? '/').split('?')[0];
+    const reply = (status: number, type: string, body: string | Buffer, cache = 'no-cache') => {
+      res.writeHead(status, {
+        'Content-Type': type,
+        'Cache-Control': cache,
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer',
+        'Content-Security-Policy':
+          "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; frame-ancestors 'none'",
+      });
+      res.end(req.method === 'HEAD' ? undefined : body);
+    };
+    if (req.method !== 'GET' && req.method !== 'HEAD') return reply(405, 'text/plain', 'only GET');
+    if (path === '/health') return reply(200, 'text/plain', 'ok');
+    if (path === '/metrics') return reply(200, 'text/plain; version=0.0.4', metrics());
+    const name = path === '/' ? '/index.html' : path;
+    const file = files.get(name);
+    if (!file) return reply(404, 'text/plain', 'not found');
+    // Names in /assets/ contain a hash of the content, so they never change.
+    const cache = name.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache';
+    reply(200, TYPES[extname(name)] ?? 'application/octet-stream', file, cache);
+  });
+
+  const sockets = attachSockets(http, o.game, auth, (r) =>
+    clientAddress(r.socket.remoteAddress ?? '', r.headers['x-forwarded-for'], o.trustedProxy),
+  );
+  const stop = runLoop(() => {
+    const t = performance.now();
+    o.game.step();
+    slowest = Math.max(slowest, performance.now() - t);
+  });
+
+  await new Promise<void>((done, fail) => {
+    http.once('error', fail);
+    http.listen(o.port, done);
+  });
+  return {
+    port: (http.address() as AddressInfo).port,
+    async close() {
+      stop();
+      sockets.close();
+      http.closeAllConnections();
+      await new Promise((done) => http.close(done));
+    },
+  };
+}
+
+export function clientAddress(socket: string, forwarded: string | string[] | undefined, trusted?: string): string {
+  const address = socket.replace(/^::ffff:/, '');
+  if (!trusted || !forwarded) return address;
+  const [net, bits] = trusted.split('/');
+  const list = new BlockList();
+  list.addSubnet(net, Number(bits), 'ipv4');
+  // The last value is the one our own gateway added; earlier ones can be invented.
+  return list.check(address) ? String(forwarded).split(',').at(-1)!.trim() : address;
+}
