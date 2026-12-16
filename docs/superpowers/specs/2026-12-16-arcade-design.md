@@ -1,6 +1,6 @@
 # Arcade: one home for our own games
 
-Status: draft, 2026-12-16. The owner chose approach 1; the rest waits for approval.
+Status: approved by the owner, 2026-12-16.
 
 ## Intent
 
