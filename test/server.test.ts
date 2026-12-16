@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import { clientAddress, startServer } from '../src/server/http.ts';
+import { clientAddress, proxyRange, startServer } from '../src/server/http.ts';
 import { Game } from '../src/shared/game.ts';
 import { PROTOCOL, type ServerMsg } from '../src/shared/protocol.ts';
 import { NEUTRAL } from '../src/shared/rules.ts';
@@ -124,10 +124,17 @@ test('health, pages, and nothing outside the page folder', async () => {
 });
 
 test('the address behind a proxy is used only when the proxy is trusted', () => {
-  expect(clientAddress('::ffff:10.42.0.9', '9.9.9.9, 192.168.0.7', '10.42.0.0/16')).toBe('192.168.0.7');
-  expect(clientAddress('192.168.0.50', '9.9.9.9', '10.42.0.0/16')).toBe('192.168.0.50');
+  const gateway = proxyRange('10.42.0.0/16');
+  expect(clientAddress('::ffff:10.42.0.9', '9.9.9.9, 192.168.0.7', gateway)).toBe('192.168.0.7');
+  expect(clientAddress('192.168.0.50', '9.9.9.9', gateway)).toBe('192.168.0.50');
+  expect(clientAddress('fe80::1', '9.9.9.9', gateway)).toBe('fe80::1');
   expect(clientAddress('10.42.0.9', '9.9.9.9', undefined)).toBe('10.42.0.9');
-  expect(clientAddress('10.42.0.9', undefined, '10.42.0.0/16')).toBe('10.42.0.9');
+  expect(clientAddress('10.42.0.9', undefined, gateway)).toBe('10.42.0.9');
+  expect(clientAddress('fd00::9', '192.168.0.7', proxyRange('fd00::/8'))).toBe('192.168.0.7');
+});
+
+test.each(['10.42.0.0', '10.42.0.0/99', 'gateway/16', '/'])('proxy range %j stops the start, not a later join', async (trustedProxy) => {
+  await expect(startServer({ port: 0, password: PASSWORD, game, staticDir: tmpdir() + '/none', trustedProxy })).rejects.toThrow(/BURROW_TRUSTED_PROXY/);
 });
 
 test('the password is never in the log output', async () => {

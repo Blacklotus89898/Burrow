@@ -134,3 +134,12 @@ test('a second join with the same name stops messages to the first connection', 
   expect(got.a.length).toBeGreaterThan(5);
   expect(g.online()).toEqual(['a']);
 });
+
+test('after a connection stall the player is soon up to date again', () => {
+  join('a');
+  steps(5, { a: {} });
+  steps(14);
+  for (let k = 0; k < 8; k++) send('a', {}); // the stalled inputs arrive together
+  steps(30, { a: {} });
+  expect(last('a').ack).toBe(seq.a);
+});

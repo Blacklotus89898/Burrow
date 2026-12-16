@@ -31,10 +31,9 @@ export class JoinForm {
   private form = document.getElementById('join') as HTMLFormElement;
   private button = this.form.querySelector('button')!;
   private reload = document.getElementById('reload')!;
-  private stored = load();
 
   constructor(onJoin: (name: string, password: string) => void) {
-    this.field('name').value = this.stored.name;
+    this.field('name').value = load().name;
     this.reload.addEventListener('click', () => location.reload());
     this.form.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -53,16 +52,17 @@ export class JoinForm {
   }
 
   welcome(name: string, key: string): void {
-    this.stored.name = name;
-    this.stored.keys[name.toLowerCase()] = key;
-    localStorage.setItem('burrow', JSON.stringify(this.stored));
+    const stored = load(); // again: another tab may have added a key meanwhile
+    stored.name = name;
+    stored.keys[name.toLowerCase()] = key;
+    localStorage.setItem('burrow', JSON.stringify(stored));
     this.form.hidden = true;
     document.body.classList.remove('out');
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
   key(name: string): string | undefined {
-    return this.stored.keys[name.toLowerCase()];
+    return load().keys[name.toLowerCase()];
   }
 
   private field(name: string): HTMLInputElement {

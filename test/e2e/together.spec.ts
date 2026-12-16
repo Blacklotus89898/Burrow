@@ -138,3 +138,34 @@ test('a server that never answers is explained, instead of waiting forever', asy
   await expect(page.getByRole('alert')).toContainText('does not answer', { timeout: 10_000 });
   await expect(page.getByRole('button', { name: 'Join' })).toBeEnabled();
 });
+
+test('a connection that goes silent during play is noticed, and comes back', async ({ browser }) => {
+  const page = await visit(browser);
+  let silent = false;
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    const server = ws.connectToServer();
+    const mine = !silent; // only the first connection goes silent
+    ws.onMessage((m) => void ((silent && mine) || server.send(m)));
+    server.onMessage((m) => void ((silent && mine) || ws.send(m)));
+  });
+  await page.reload();
+  await join_(page, 'Steve');
+  await inGame(page);
+  silent = true;
+  await expect(page.getByRole('status')).toContainText('Connection lost', { timeout: 8000 });
+  await expect(page.getByRole('status')).toBeHidden({ timeout: 8000 });
+});
+
+test('two login tabs in one browser keep both names', async ({ browser }) => {
+  const a = await visit(browser);
+  const b = await a.context().newPage();
+  await b.goto(`http://127.0.0.1:${PORT}/?debug`);
+  await join_(a, 'Steve');
+  await inGame(a);
+  await join_(b, 'Alex');
+  await inGame(b);
+  await a.bringToFront();
+  await a.reload();
+  await join_(a, 'Steve');
+  await inGame(a);
+});

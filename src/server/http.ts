@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { BlockList } from 'node:net';
-import type { AddressInfo } from 'node:net';
+import { type AddressInfo, BlockList, isIP } from 'node:net';
 import { extname, join } from 'node:path';
 import type { Game } from '../shared/game.ts';
 import { runLoop } from '../shared/loop.ts';
@@ -30,6 +29,7 @@ export interface ServerOptions {
 
 export async function startServer(o: ServerOptions): Promise<{ port: number; close(): Promise<void> }> {
   const auth = new Auth(o.password);
+  const trusted = o.trustedProxy ? proxyRange(o.trustedProxy) : undefined;
   // All files are read at the start, so a request can never reach any other file.
   const files = new Map<string, Buffer>();
   for (const f of readdirSync(o.staticDir, { recursive: true, withFileTypes: true })) {
@@ -75,7 +75,7 @@ export async function startServer(o: ServerOptions): Promise<{ port: number; clo
   });
 
   const sockets = attachSockets(http, o.game, auth, (r) =>
-    clientAddress(r.socket.remoteAddress ?? '', r.headers['x-forwarded-for'], o.trustedProxy),
+    clientAddress(r.socket.remoteAddress ?? '', r.headers['x-forwarded-for'], trusted),
   );
   const stop = runLoop(() => {
     const t = performance.now();
@@ -98,12 +98,24 @@ export async function startServer(o: ServerOptions): Promise<{ port: number; clo
   };
 }
 
-export function clientAddress(socket: string, forwarded: string | string[] | undefined, trusted?: string): string {
-  const address = socket.replace(/^::ffff:/, '');
-  if (!trusted || !forwarded) return address;
-  const [net, bits] = trusted.split('/');
+/** Reads a range such as 10.42.0.0/16. A mistake must stop the start, not a later join. */
+export function proxyRange(text: string): BlockList {
+  const [net, bits] = text.split('/');
   const list = new BlockList();
-  list.addSubnet(net, Number(bits), 'ipv4');
+  try {
+    if (!isIP(net) || !/^\d+$/.test(bits)) throw new Error();
+    list.addSubnet(net, Number(bits), family(net));
+  } catch {
+    throw new Error(`BURROW_TRUSTED_PROXY must be a range such as 10.42.0.0/16, not "${text}"`);
+  }
+  return list;
+}
+
+const family = (address: string) => (isIP(address) === 6 ? 'ipv6' : 'ipv4');
+
+export function clientAddress(socket: string, forwarded: string | string[] | undefined, trusted?: BlockList): string {
+  const address = socket.replace(/^::ffff:/, '');
+  if (!trusted || !forwarded || !isIP(address)) return address;
   // The last value is the one our own gateway added; earlier ones can be invented.
-  return list.check(address) ? String(forwarded).split(',').at(-1)!.trim() : address;
+  return trusted.check(address, family(address)) ? String(forwarded).split(',').at(-1)!.trim() : address;
 }

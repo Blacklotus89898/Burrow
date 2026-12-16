@@ -98,7 +98,7 @@ export class Game {
       } else if (++o.waited <= MAX_WAIT) {
         o.owed = Math.min(QUEUE, o.owed + 1);
       } else {
-        o.owed = 0;
+        // o.owed stays: the late inputs may still come, and must not wait in the queue forever.
         this.apply(o, { ...NEUTRAL, seq: o.ack }, changes);
       }
     }

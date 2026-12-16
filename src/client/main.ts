@@ -159,7 +159,7 @@ function between(t: Track, at: number): { x: number; y: number } {
 
 const REPLACED = 4001; // same number as in server/sockets.ts
 const RETRY = [1000, 2000, 4000, 5000];
-const ANSWER_WITHIN = 6000;
+const SILENT = 5000; // the server sends 20 messages per second
 
 const screen = play();
 const status = document.getElementById('status')!;
@@ -171,14 +171,19 @@ function join(name: string, password: string, tries: number): void {
   let joined = false;
   let refused = false;
   let over = false;
-  const silent = setTimeout(() => {
-    link.close();
-    lost(1006); // closing a dead connection can take long, so do not wait for it
-  }, ANSWER_WITHIN);
+  let silent = 0;
+  const heard = () => {
+    clearTimeout(silent);
+    silent = window.setTimeout(() => {
+      link.close();
+      lost(1006); // closing a dead connection can take long, so do not wait for it
+    }, SILENT);
+  };
+  heard();
 
   link.onMessage = (m) => {
     if (over) return;
-    clearTimeout(silent);
+    heard();
     if (m.t === 'refused') {
       if (tries > 0 && (m.why === 'full' || m.why === 'wait')) return; // keep trying
       refused = true;
