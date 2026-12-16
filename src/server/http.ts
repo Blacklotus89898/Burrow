@@ -43,6 +43,7 @@ export async function startServer(o: ServerOptions): Promise<{ port: number; clo
     const text = [
       `burrow_players ${o.game.online().length}`,
       `burrow_step_seconds_max ${(slowest / 1000).toFixed(6)}`,
+      `process_resident_memory_bytes ${process.memoryUsage.rss()}`,
       o.metrics?.() ?? '',
     ].join('\n');
     slowest = 0;
