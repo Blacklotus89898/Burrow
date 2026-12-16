@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { clientAddress, proxyRange, startServer } from '../src/server/http.ts';
+import { Names } from '../src/server/names.ts';
 import { Game } from '../src/shared/game.ts';
 import { PROTOCOL, type ServerMsg } from '../src/shared/protocol.ts';
 import { NEUTRAL } from '../src/shared/rules.ts';
@@ -13,6 +14,7 @@ import { generate } from '../src/shared/worldgen.ts';
 const PASSWORD = 'correct-horse';
 let server: Awaited<ReturnType<typeof startServer>>;
 let game: Game;
+let names: Names;
 const open: WebSocket[] = [];
 
 function client() {
@@ -46,7 +48,8 @@ beforeEach(async () => {
   writeFileSync(join(root, 'client/index.html'), '<title>Burrow</title>');
   writeFileSync(join(root, 'client/assets/a.js'), '1');
   game = new Game(generate(1, 512, 256));
-  server = await startServer({ port: 0, password: PASSWORD, game, staticDir: join(root, 'client') });
+  names = await Names.open(join(root, 'data'), []);
+  server = await startServer({ port: 0, password: PASSWORD, game, names, staticDir: join(root, 'client') });
 });
 afterEach(async () => {
   for (const ws of open.splice(0)) ws.terminate();
@@ -134,7 +137,7 @@ test('the address behind a proxy is used only when the proxy is trusted', () => 
 });
 
 test.each(['10.42.0.0', '10.42.0.0/99', 'gateway/16', '/'])('proxy range %j stops the start, not a later join', async (trustedProxy) => {
-  await expect(startServer({ port: 0, password: PASSWORD, game, staticDir: tmpdir() + '/none', trustedProxy })).rejects.toThrow(/BURROW_TRUSTED_PROXY/);
+  await expect(startServer({ port: 0, password: PASSWORD, game, names, staticDir: tmpdir() + '/none', trustedProxy })).rejects.toThrow(/BURROW_TRUSTED_PROXY/);
 });
 
 test('the password is never in the log output', async () => {

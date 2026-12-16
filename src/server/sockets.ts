@@ -3,6 +3,7 @@ import { type WebSocket, WebSocketServer } from 'ws';
 import type { Game } from '../shared/game.ts';
 import { type JoinMsg, parseClient, type ServerMsg } from '../shared/protocol.ts';
 import type { Auth } from './auth.ts';
+import type { Names } from './names.ts';
 
 const MAX_PLAYERS = 8;
 const MAX_SOCKETS = 50;
@@ -15,7 +16,7 @@ const PING = 10_000;
 export const REPLACED = 4001;
 
 /** Connects browsers to the game. A bad message only ever closes its own connection. */
-export function attachSockets(http: Server, game: Game, auth: Auth, addressOf: (r: IncomingMessage) => string) {
+export function attachSockets(http: Server, game: Game, names: Names, auth: Auth, addressOf: (r: IncomingMessage) => string) {
   const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 4096 });
   const playing = new Map<string, WebSocket>();
   const alive = new WeakSet<WebSocket>();
@@ -39,8 +40,7 @@ export function attachSockets(http: Server, game: Game, auth: Auth, addressOf: (
     };
 
     const join = (m: JoinMsg) => {
-      const known = new Map(game.players().map((p) => [p.name.toLowerCase(), p]));
-      const r = auth.check(m, address, known);
+      const r = auth.check(m, address, (n) => names.find(n));
       const full = r.ok && !playing.has(r.name) && playing.size >= MAX_PLAYERS;
       if (!r.ok || full) {
         const why = r.ok ? 'full' : r.why;
@@ -55,7 +55,8 @@ export function attachSockets(http: Server, game: Game, auth: Auth, addressOf: (
       playing.set(name, ws);
       old?.close(REPLACED);
       send({ t: 'welcome', name, key: r.key, w: game.world.w, h: game.world.h });
-      game.join(name, r.keyHash, send);
+      names.claim(name, r.keyHash);
+      game.join(name, send);
       console.log(`${name} joined from ${address}`);
     };
 

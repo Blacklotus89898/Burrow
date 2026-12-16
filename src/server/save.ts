@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { copyFile, mkdir, open, rename, rm } from 'node:fs/promises';
+import { copyFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { gunzipSync, gzip } from 'node:zlib';
 import type { SavedPlayer } from '../shared/game.ts';
 import { World } from '../shared/world.ts';
+import { writeSafely } from './file.ts';
+import type { Owner } from './names.ts';
 
 const VERSION = 1;
 const MAGIC = 'BRW1';
@@ -22,35 +24,28 @@ export interface SaveData {
   seed: number;
   world: World;
   players: SavedPlayer[];
+  /** The hash of a name's key. Saved here too, so that the image from before names.json can read the world. */
+  keyOf?: (name: string) => string;
 }
 
 /**
  * File: "BRW1", length of the header (4 bytes), header (JSON), blocks and walls (gzip),
- * sha256 of everything before it. A new file is written first and then swapped in, so a
- * crash leaves either the old world or the new one, never half of one.
+ * sha256 of everything before it.
  */
 export async function writeSave(dir: string, d: SaveData): Promise<void> {
   const { world } = d;
-  const header = Buffer.from(JSON.stringify({ version: VERSION, seed: d.seed, w: world.w, h: world.h, players: d.players }));
+  const players = d.players.map((p) => ({ ...p, keyHash: d.keyOf?.(p.name) ?? '' }));
+  const header = Buffer.from(JSON.stringify({ version: VERSION, seed: d.seed, w: world.w, h: world.h, players }));
   const cells = Buffer.concat([world.blocks, world.walls]); // a copy: the game goes on meanwhile
   const size = Buffer.alloc(4);
   size.writeUInt32LE(header.length);
   const body = Buffer.concat([Buffer.from(MAGIC), size, header, await zip(cells, { level: 4 })]);
 
-  await mkdir(dir, { recursive: true });
-  const temp = join(dir, 'world.tmp');
-  const f = await open(temp, 'w');
-  try {
-    await f.writeFile(Buffer.concat([body, sha(body)]));
-    await f.sync();
-  } finally {
-    await f.close();
-  }
-  await rename(temp, join(dir, FILE));
+  await writeSafely(join(dir, FILE), Buffer.concat([body, sha(body)]), join(dir, 'world.tmp'));
 }
 
 /** null only when there was never a world here. Anything unreadable is an error. */
-export function readSave(dir: string): SaveData | null {
+export function readSave(dir: string): (SaveData & { names: Owner[] }) | null {
   const path = join(dir, FILE);
   if (!existsSync(path)) {
     const copies = listCopies(dir);
@@ -70,7 +65,13 @@ export function readSave(dir: string): SaveData | null {
     if (cells.length !== world.blocks.length * 2) throw new Error('the world has the wrong size');
     world.blocks.set(cells.subarray(0, world.blocks.length));
     world.walls.set(cells.subarray(world.blocks.length));
-    return { seed: header.seed, world, players: header.players };
+    const saved: (SavedPlayer & Owner)[] = header.players;
+    return {
+      seed: header.seed,
+      world,
+      players: saved.map(({ keyHash, ...p }) => p),
+      names: saved.map(({ name, keyHash }) => ({ name, keyHash })),
+    };
   } catch (e) {
     throw new Error(`Cannot read ${path}: ${(e as Error).message}. The file was not changed.`);
   }

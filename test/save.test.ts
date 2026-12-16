@@ -19,7 +19,7 @@ beforeEach(() => {
   data = {
     seed: 5,
     world: generate(5, 512, 256),
-    players: [{ name: 'Steve', keyHash: 'abc', x: 10.25, y: 99, slots: startingSlots() }],
+    players: [{ name: 'Steve', x: 10.25, y: 99, slots: startingSlots() }],
   };
 });
 

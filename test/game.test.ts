@@ -13,7 +13,7 @@ const join = (n: string) => {
   const box: ServerMsg[] = [];
   got[n] = box;
   seq[n] = 0;
-  g.join(n, 'hash-' + n, (m) => box.push(structuredClone(m)));
+  g.join(n, (m) => box.push(structuredClone(m)));
 };
 const send = (n: string, i: Partial<Input>) => g.input(n, { ...NEUTRAL, ...i, seq: ++seq[n] });
 const steps = (n: number, inputs: Record<string, Partial<Input>> = {}) => {
@@ -25,7 +25,7 @@ const steps = (n: number, inputs: Record<string, Partial<Input>> = {}) => {
 type StepMsg = Extract<ServerMsg, { t: 'step' }>;
 const last = (n: string) => got[n].filter((m): m is StepMsg => m.t === 'step').at(-1)!;
 const changes = (n: string) => got[n].flatMap((m) => (m.t === 'step' ? m.changes : []));
-const saved = (name: string, x: number, y: number) => ({ name, keyHash: 'h', x, y, slots: startingSlots() });
+const saved = (name: string, x: number, y: number) => ({ name, x, y, slots: startingSlots() });
 
 beforeEach(() => {
   w = new World(512, 128);

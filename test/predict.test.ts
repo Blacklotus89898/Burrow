@@ -36,7 +36,7 @@ beforeEach(() => {
   toClient = [];
   now = seq = 0;
   p = new Predictor(512, 256, 'a');
-  game.join('a', 'h', (m) => toClient.push({ at: now + DELAY, m: structuredClone(m) }));
+  game.join('a', (m) => toClient.push({ at: now + DELAY, m: structuredClone(m) }));
   for (let k = 0; k < 40; k++) tick({});
 });
 

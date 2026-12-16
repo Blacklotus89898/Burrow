@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { Game } from '../shared/game.ts';
 import { generate } from '../shared/worldgen.ts';
 import { startServer } from './http.ts';
+import { Names } from './names.ts';
 import { readSave, Saver } from './save.ts';
 
 const env = process.env;
@@ -18,36 +19,41 @@ function load() {
   const seed = Number(env.BURROW_SEED ?? Math.floor(Math.random() * 1e9));
   const [w, h] = (env.BURROW_SIZE ?? '2048x512').split('x').map(Number);
   console.log(`no world in ${dir}: made a new one, seed ${seed}`);
-  return { seed, world: generate(seed, w, h), players: [] };
+  return { seed, world: generate(seed, w, h), players: [], names: [] };
 }
 
 async function main() {
-  const { seed, world, players } = load();
+  const { seed, world, players, names: old } = load();
+  const names = await Names.open(dir, old);
   const game = new Game(world, players);
-  const saver = new Saver(dir, () => ({ seed, world, players: game.players() }));
+  const saver = new Saver(dir, () => ({ seed, world, players: game.players(), keyOf: (n) => names.find(n)?.keyHash ?? '' }));
   const server = await startServer({
     port: Number(env.PORT ?? 8080),
     host: env.BURROW_HOST,
     password: env.BURROW_PASSWORD ?? '',
     game,
+    names,
     staticDir: env.BURROW_STATIC ?? join(fileURLToPath(new URL('.', import.meta.url)), 'client'),
     trustedProxy: env.BURROW_TRUSTED_PROXY,
     metrics: () =>
-      `burrow_last_save_timestamp_seconds ${Math.floor(saver.lastOk / 1000)}\nburrow_save_failures_total ${saver.failures}`,
+      `burrow_last_save_timestamp_seconds ${Math.floor(saver.lastOk / 1000)}\nburrow_save_failures_total ${saver.failures + names.failures}`,
   });
   await saver.save(); // shows at once when the disk cannot be written
   console.log(`Burrow listens on port ${server.port}`);
 
   let busy = false;
   const saving = setInterval(async () => {
-    if (busy || !game.dirty) return;
+    if (busy) return;
     busy = true;
-    game.dirty = false;
-    if (!(await saver.save())) game.dirty = true;
+    await names.retry();
+    if (game.dirty) {
+      game.dirty = false;
+      if (!(await saver.save())) game.dirty = true;
+    }
     busy = false;
   }, Number(env.BURROW_SAVE_MS ?? 30_000));
 
-  const releasing = setInterval(() => releaseNames(game), Number(env.BURROW_RELEASE_MS ?? 5000));
+  const releasing = setInterval(() => releaseNames(names), Number(env.BURROW_RELEASE_MS ?? 5000));
 
   let stopping = false;
   const stop = async () => {
@@ -56,7 +62,8 @@ async function main() {
     clearInterval(saving);
     clearInterval(releasing);
     await server.close();
-    const ok = await saver.save();
+    const worldOk = await saver.save();
+    const ok = (await names.retry()) && worldOk;
     console.log(ok ? 'saved, stopped' : 'stopped, but the last save failed');
     process.exit(ok ? 0 : 1);
   };
@@ -65,15 +72,15 @@ async function main() {
 }
 
 /** Reads the names that the release-name command asked for. */
-function releaseNames(game: Game): void {
+function releaseNames(names: Names): void {
   const file = join(dir, 'release.txt');
   if (!existsSync(file)) return;
   try {
     renameSync(file, file + '.now'); // a name added meanwhile waits for the next round
-    const names = readFileSync(file + '.now', 'utf8').split('\n').map((n) => n.trim()).filter(Boolean);
+    const asked = readFileSync(file + '.now', 'utf8').split('\n').map((n) => n.trim()).filter(Boolean);
     rmSync(file + '.now');
-    for (const n of names) {
-      const found = game.release(n);
+    for (const n of asked) {
+      const found = names.release(n);
       console.log(found ? `released ${found}` : `no player called ${n}`);
     }
   } catch (e) {

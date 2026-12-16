@@ -5,6 +5,7 @@ import { extname, join } from 'node:path';
 import type { Game } from '../shared/game.ts';
 import { runLoop } from '../shared/loop.ts';
 import { Auth } from './auth.ts';
+import type { Names } from './names.ts';
 import { attachSockets } from './sockets.ts';
 
 const TYPES: Record<string, string> = {
@@ -20,6 +21,7 @@ export interface ServerOptions {
   host?: string;
   password: string;
   game: Game;
+  names: Names;
   staticDir: string;
   /** Address range of the gateway, such as 10.42.0.0/16. Only it may say who the visitor is. */
   trustedProxy?: string;
@@ -74,7 +76,7 @@ export async function startServer(o: ServerOptions): Promise<{ port: number; clo
     reply(200, TYPES[extname(name)] ?? 'application/octet-stream', file, cache);
   });
 
-  const sockets = attachSockets(http, o.game, auth, (r) =>
+  const sockets = attachSockets(http, o.game, o.names, auth, (r) =>
     clientAddress(r.socket.remoteAddress ?? '', r.headers['x-forwarded-for'], trusted),
   );
   const stop = runLoop(() => {

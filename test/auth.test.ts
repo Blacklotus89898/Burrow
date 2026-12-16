@@ -1,17 +1,17 @@
 import { createHash } from 'node:crypto';
 import { beforeEach, expect, test } from 'vitest';
 import { Auth } from '../src/server/auth.ts';
-import type { SavedPlayer } from '../src/shared/game.ts';
+import type { Owner } from '../src/server/names.ts';
 import { PROTOCOL } from '../src/shared/protocol.ts';
 
 let now: number;
 let auth: Auth;
-let known: Map<string, SavedPlayer>;
+let known: Map<string, Owner>;
 const ask = (over: object = {}, address = '1.1.1.1') =>
-  auth.check({ t: 'join', v: PROTOCOL, name: 'Steve', password: 'open sesame', ...over }, address, known);
+  auth.check({ t: 'join', v: PROTOCOL, name: 'Steve', password: 'open sesame', ...over }, address, (n) => known.get(n.toLowerCase()));
 const remember = (r: ReturnType<typeof ask>) => {
   if (!r.ok) throw new Error(r.why);
-  known.set(r.name.toLowerCase(), { name: r.name, keyHash: r.keyHash, x: 0, y: 0, slots: [] });
+  known.set(r.name.toLowerCase(), { name: r.name, keyHash: r.keyHash });
   return r.key;
 };
 

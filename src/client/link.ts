@@ -26,7 +26,7 @@ export function soloLink(seed: number): Link {
       }
       name = m.name;
       link.onMessage({ t: 'welcome', name, key: '', w: world.w, h: world.h });
-      game.join(name, '', (s) => link.onMessage(structuredClone(s)));
+      game.join(name, (s) => link.onMessage(structuredClone(s)));
     },
     close() {
       stop();

@@ -10,7 +10,6 @@ const CHUNKS_AROUND = 2;
 
 export interface SavedPlayer {
   name: string;
-  keyHash: string;
   x: number;
   y: number;
   slots: Slot[];
@@ -20,7 +19,6 @@ type Send = (m: ServerMsg) => void;
 
 interface Online {
   player: Player;
-  keyHash: string;
   send: Send;
   queue: Input[];
   ack: number;
@@ -45,7 +43,7 @@ export class Game {
     for (const s of saved) this.saved.set(s.name, s);
   }
 
-  join(name: string, keyHash: string, send: Send): void {
+  join(name: string, send: Send): void {
     this.leave(name);
     const old = this.saved.get(name);
     const at = old ?? spawnPoint(this.world);
@@ -58,7 +56,6 @@ export class Game {
         slots: structuredClone(old?.slots ?? startingSlots()),
         dig: null,
       },
-      keyHash,
       send,
       queue: [],
       ack: 0,
@@ -131,18 +128,6 @@ export class Game {
     return [...all.values()];
   }
 
-  /** Makes a name free for the next browser; position and items stay. Returns the name as stored. */
-  release(name: string): string | null {
-    const same = (n: string) => n.toLowerCase() === name.toLowerCase();
-    const found = this.players().find((p) => same(p.name));
-    if (!found) return null;
-    const online = this.active.get(found.name);
-    if (online) online.keyHash = '';
-    this.saved.set(found.name, { ...found, keyHash: '' });
-    this.dirty = true;
-    return found.name;
-  }
-
   private apply(o: Online, i: Input, changes: Change[]): void {
     const others = [...this.active.values()].filter((x) => x !== o).map((x) => x.player.body);
     changes.push(...applyInput(this.world, o.player, i, others));
@@ -166,5 +151,5 @@ const key = (cx: number, cy: number) => `${cx},${cy}`;
 
 function toSaved(o: Online): SavedPlayer {
   const { name, body, slots } = o.player;
-  return { name, keyHash: o.keyHash, x: body.x, y: body.y, slots: structuredClone(slots) };
+  return { name, x: body.x, y: body.y, slots: structuredClone(slots) };
 }
