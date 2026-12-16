@@ -41,6 +41,8 @@ export const openFuse: OpenView = (root, name) => {
   let last: FuseMsg | null = null;
   let seq = 0;
   let bomb = false;
+  /** After a lost connection this can be another round, with other people. */
+  let back = false;
   let from = { x: 0, y: 0 };
   // After a correction by the server, slide to the right place instead of jumping.
   let off = { x: 0, y: 0 };
@@ -51,7 +53,7 @@ export const openFuse: OpenView = (root, name) => {
   const toggle = () => send?.({ t: 'ready', on: !ready() });
   const keys = new Keys(() => {
     if (last?.phase === 'wait') toggle();
-    else if (last?.phase === 'round' && last.round!.tick > NO_BOMB) bomb = true;
+    else if (send && last?.phase === 'round' && last.round!.tick > NO_BOMB) bomb = true;
   }, ended.signal);
   button.addEventListener('click', () => {
     button.blur();
@@ -63,7 +65,8 @@ export const openFuse: OpenView = (root, name) => {
   });
 
   const receive = (m: FuseMsg) => {
-    const fresh = !m.round || m.round.tick < (last?.round?.tick ?? 0);
+    const fresh = back || !m.round || m.round.tick < (last?.round?.tick ?? 0);
+    back = false;
     if (fresh) {
       tracks = [];
       figures = [];
@@ -99,7 +102,8 @@ export const openFuse: OpenView = (root, name) => {
     if (changed('seats', [m.seats, m.you, m.round?.fighters.map((f) => f.out)])) seats(m);
     const left = Math.max(0, Math.ceil((ROUND - (m.round?.tick ?? 0)) * STEP));
     const closing = (m.round?.tick ?? 0) >= CLOSE_FROM;
-    const clock = m.round ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}${closing ? '  The walls close in!' : ''}` : 'Short Fuse';
+    const watching = m.phase === 'round' && m.you < 0;
+    const clock = m.round ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}${closing ? '  The walls close in!' : watching ? '  You play in the next round' : ''}` : 'Short Fuse';
     if (changed('clock', clock)) {
       $('.clock').textContent = clock;
       $('.clock').classList.toggle('late', closing);
@@ -107,7 +111,7 @@ export const openFuse: OpenView = (root, name) => {
     const note =
       m.phase === 'end'
         ? m.match ? `${m.match} wins the match!` : m.winner ? `${m.winner} wins the round` : 'A draw: nobody is left'
-        : m.phase === 'round' && m.you < 0 ? 'You watch. You play in the next round.' : '';
+        : '';
     if (changed('note', note)) {
       $('.note').textContent = note;
       $('.note').hidden = !note;
@@ -216,12 +220,14 @@ export const openFuse: OpenView = (root, name) => {
   requestAnimationFrame(frame);
 
   if (new URLSearchParams(location.search).has('debug')) {
-    (window as any).fuse = { state: () => last, me: () => guess.me, bombs: () => guess.bombs() };
+    (window as any).fuse = { state: () => last, me: () => guess.me, bombs: () => guess.bombs(), figures: () => figures };
   }
   return {
     receive,
     connect(s) {
       send = s;
+      bomb = false;
+      back = true;
       guess.forget(); // the server starts to count again
     },
     stop() {

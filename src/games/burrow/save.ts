@@ -14,6 +14,8 @@ const MAGIC = 'BRW1';
 const FILE = 'world.burrow';
 const COPY = /^world-(\d{4}-\d\d-\d\dT\d\d-\d\d)\.burrow$/;
 const COPIES = 5;
+/** Kept by names.ts when the names moved out of the world. */
+const OLDEST = 'world-before-arcade.burrow';
 const HOUR = 3_600_000;
 const SUM = 32;
 
@@ -48,7 +50,7 @@ export async function writeSave(dir: string, d: SaveData): Promise<void> {
 export function readSave(dir: string): (SaveData & { names: Owner[] }) | null {
   const path = join(dir, FILE);
   if (!existsSync(path)) {
-    const copies = listCopies(dir);
+    const copies = [OLDEST, ...listCopies(dir)].filter((f) => existsSync(join(dir, f)));
     if (copies.length === 0) return null;
     throw new Error(`${path} is missing, but there is a copy of a world: ${copies.at(-1)}. Restore it, or move the copies away.`);
   }

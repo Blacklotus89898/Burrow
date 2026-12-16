@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { type Browser, expect, type Page, test, type WebSocketRoute } from '@playwright/test';
 import { freshServer, join_, visit } from './server.ts';
 
 freshServer();
@@ -95,6 +95,75 @@ test('one in Burrow, one in the bomber game, then they change places', async ({ 
   await play(steve);
   expect(await alex.evaluate(() => (window as any).fuse)).toBeUndefined();
   expect((await state(steve)).people).toHaveLength(1);
+});
+
+/** A page whose connection the test can cut. While it is cut, every new try fails too. */
+async function cuttable(browser: Browser) {
+  const page = await visit(browser);
+  let cut = false;
+  let now: WebSocketRoute | null = null;
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    if (cut) return void ws.close();
+    now = ws;
+    ws.connectToServer();
+  });
+  await page.reload();
+  return {
+    page,
+    async cut() {
+      cut = true;
+      await now!.close();
+      await expect(page.getByRole('status')).toContainText('Connection lost');
+    },
+    heal: () => (cut = false),
+  };
+}
+
+test('Space pressed while the connection is lost is no bomb afterwards', async ({ browser }) => {
+  const steve = await visit(browser);
+  const { page: alex, cut, heal } = await cuttable(browser);
+  await open(steve, 'Steve');
+  await open(alex, 'Alex');
+  await steve.getByLabel('Fill with bots').click();
+  await steve.keyboard.press(' ');
+  await alex.keyboard.press(' ');
+  await expect.poll(async () => (await state(alex)).round?.tick ?? 0).toBeGreaterThan(20);
+  await cut();
+  await alex.keyboard.press(' ');
+  heal();
+  await expect(alex.getByRole('status')).toBeHidden({ timeout: 5000 });
+  await alex.waitForTimeout(700);
+  const now = await state(steve);
+  expect(now.round.fighters[1].out).toBe(false);
+  expect(now.round.bombs).toEqual([]);
+});
+
+test('back after a long time, as a watcher: the right names, and everybody is visible', async ({ browser }) => {
+  const steve = await visit(browser);
+  const cleo = await visit(browser);
+  const { page: alex, cut, heal } = await cuttable(browser);
+  await open(steve, 'Steve');
+  await open(alex, 'Alex');
+  await open(cleo, 'Cleo');
+  await steve.getByLabel('Fill with bots').click();
+  for (const p of [steve, alex, cleo]) await p.keyboard.press(' ');
+  await expect.poll(async () => (await state(alex)).round?.tick ?? 0).toBeGreaterThan(5);
+  await cut();
+  await expect.poll(async () => (await state(steve)).people.length, { timeout: 8000 }).toBe(2);
+  await cleo.getByRole('button', { name: 'Menu' }).click(); // ends the round
+  await play(cleo);
+  await expect.poll(() => phase(steve), { timeout: 6000 }).toBe('wait');
+  await steve.keyboard.press(' ');
+  await cleo.keyboard.press(' ');
+  await expect.poll(async () => (await state(steve)).round?.tick ?? 0, { timeout: 12_000 }).toBeGreaterThan(130);
+  heal();
+  await expect(alex.getByRole('status')).toBeHidden({ timeout: 8000 });
+  await expect.poll(async () => (await state(alex)).you).toBe(-1);
+  await expect
+    .poll(() => alex.evaluate(() => (window as any).fuse.figures().map((f: any) => [f.name, f.out])))
+    .toEqual([['Steve', null], ['Cleo', null]]);
+  await expect(alex.locator('.clock')).toContainText('You play in the next round');
+  await expect(alex.locator('.note')).toBeHidden(); // nothing covers the field
 });
 
 for (const [width, height] of [[1280, 720], [1920, 1080]]) {

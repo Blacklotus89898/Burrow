@@ -46,12 +46,17 @@ in one game.
 - `world.burrow`: the Burrow world. Saved every 30 s if something changed, and at a normal
   stop. `world-<time>.burrow` are hourly copies, the newest 5. A damaged world stops the
   start: copy one of those over `world.burrow`.
-- `names.json`: which name belongs to which browser, for all games.
+- `names.json`: which name belongs to which browser, for all games. A damaged file stops the
+  start: move it away. Names of Burrow players come back from the world; names that were
+  used only in Short Fuse are free again.
 - `world-before-arcade.burrow`: the world as it was before the names moved out of it.
 
 A player lost their browser data? `node dist/release-name.mjs <name>` (in the
 image: `/nodejs/bin/node /app/release-name.mjs <name>`) frees the name. Position
 and items stay.
+
+Going back to an image from before the arcade works, but do not release names there: after
+going forward again `names.json` counts. Release the name once more then.
 
 A fault in a game closes that game and sends its people back to the game page; in Short
 Fuse only the room with the fault. The server restarts by itself when a game is closed and

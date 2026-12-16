@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, expect, test } from 'vitest';
@@ -105,4 +105,10 @@ test('two saves at the same time run one after the other, and the last state win
   data.world.set(3, 3, B.Gold);
   await Promise.all([first, s.save()]);
   expect(readSave(dir)!.world.get(3, 3)).toBe(B.Gold);
+});
+
+test('only the copy from before the arcade left: an error too, not a new world', async () => {
+  await writeSave(dir, data);
+  renameSync(file(), join(dir, 'world-before-arcade.burrow'));
+  expect(() => readSave(dir)).toThrow(/world-before-arcade\.burrow/);
 });
