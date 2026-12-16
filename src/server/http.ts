@@ -17,6 +17,8 @@ const TYPES: Record<string, string> = {
 
 export interface ServerOptions {
   port: number;
+  /** Address to listen on; all of them when not set. */
+  host?: string;
   password: string;
   game: Game;
   staticDir: string;
@@ -82,7 +84,7 @@ export async function startServer(o: ServerOptions): Promise<{ port: number; clo
 
   await new Promise<void>((done, fail) => {
     http.once('error', fail);
-    http.listen(o.port, done);
+    http.listen({ port: o.port, host: o.host }, done);
   });
   return {
     port: (http.address() as AddressInfo).port,

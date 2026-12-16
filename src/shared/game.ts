@@ -131,6 +131,18 @@ export class Game {
     return [...all.values()];
   }
 
+  /** Makes a name free for the next browser; position and items stay. Returns the name as stored. */
+  release(name: string): string | null {
+    const same = (n: string) => n.toLowerCase() === name.toLowerCase();
+    const found = this.players().find((p) => same(p.name));
+    if (!found) return null;
+    const online = this.active.get(found.name);
+    if (online) online.keyHash = '';
+    this.saved.set(found.name, { ...found, keyHash: '' });
+    this.dirty = true;
+    return found.name;
+  }
+
   private apply(o: Online, i: Input, changes: Change[]): void {
     const others = [...this.active.values()].filter((x) => x !== o).map((x) => x.player.body);
     changes.push(...applyInput(this.world, o.player, i, others));
