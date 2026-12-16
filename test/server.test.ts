@@ -6,10 +6,10 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { clientAddress, proxyRange, startServer } from '../src/server/http.ts';
 import { Names } from '../src/server/names.ts';
-import { Game } from '../src/shared/game.ts';
+import { Game } from '../src/games/burrow/game.ts';
 import { PROTOCOL, type ServerMsg } from '../src/shared/protocol.ts';
-import { NEUTRAL } from '../src/shared/rules.ts';
-import { generate } from '../src/shared/worldgen.ts';
+import { NEUTRAL } from '../src/games/burrow/rules.ts';
+import { generate } from '../src/games/burrow/worldgen.ts';
 
 const PASSWORD = 'correct-horse';
 let server: Awaited<ReturnType<typeof startServer>>;

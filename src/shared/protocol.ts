@@ -1,5 +1,5 @@
-import type { Body } from './physics.ts';
-import { type Change, type Input, type Player, type Slot, SLOTS } from './rules.ts';
+import type { Body } from '../games/burrow/physics.ts';
+import { type Change, type Input, type Player, type Slot, SLOTS } from '../games/burrow/rules.ts';
 
 /** Raise this when messages or rules change, so old pages are asked to reload. */
 export const PROTOCOL = 1;

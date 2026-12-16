@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import { B } from '../src/shared/blocks.ts';
-import { generate, spawnPoint } from '../src/shared/worldgen.ts';
+import { B } from '../src/games/burrow/blocks.ts';
+import { generate, spawnPoint } from '../src/games/burrow/worldgen.ts';
 
 const w = generate(42);
 const count = (b: B, y0: number, y1: number) =>

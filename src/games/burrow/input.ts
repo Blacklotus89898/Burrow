@@ -1,4 +1,4 @@
-import { SLOTS } from '../shared/rules.ts';
+import { SLOTS } from './rules.ts';
 
 const KEYS: Record<string, 'left' | 'right' | 'jump'> = {
   KeyA: 'left',

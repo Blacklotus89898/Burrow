@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, expect, test } from 'vitest';
 import { Names } from '../src/server/names.ts';
-import { readSave, Saver } from '../src/server/save.ts';
+import { readSave, Saver } from '../src/games/burrow/save.ts';
 
 const FIXTURE = 'test/fixtures/v1-world/world.burrow';
 const STEVE = createHash('sha256').update('a'.repeat(43)).digest('hex');

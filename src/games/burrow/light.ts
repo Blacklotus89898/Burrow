@@ -1,5 +1,5 @@
-import { B, BLOCKS } from '../shared/blocks.ts';
-import type { World } from '../shared/world.ts';
+import { B, BLOCKS } from './blocks.ts';
+import type { World } from './world.ts';
 
 export const FULL = 15;
 

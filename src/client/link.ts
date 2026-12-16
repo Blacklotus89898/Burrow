@@ -1,7 +1,7 @@
-import { Game } from '../shared/game.ts';
+import { Game } from '../games/burrow/game.ts';
 import { runLoop } from '../shared/loop.ts';
 import type { ClientMsg, ServerMsg } from '../shared/protocol.ts';
-import { generate } from '../shared/worldgen.ts';
+import { generate } from '../games/burrow/worldgen.ts';
 
 export interface Link {
   send(m: ClientMsg): void;

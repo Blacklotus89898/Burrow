@@ -1,5 +1,5 @@
 import { isFree } from './physics.ts';
-import { type ServerMsg, toB64 } from './protocol.ts';
+import { type ServerMsg, toB64 } from '../../shared/protocol.ts';
 import { applyInput, type Change, type Input, NEUTRAL, type Player, type Slot, startingSlots } from './rules.ts';
 import { CHUNK, type World } from './world.ts';
 import { spawnPoint } from './worldgen.ts';

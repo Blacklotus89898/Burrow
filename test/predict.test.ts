@@ -1,11 +1,11 @@
 import { beforeEach, expect, test } from 'vitest';
-import { Predictor } from '../src/client/predict.ts';
-import { B } from '../src/shared/blocks.ts';
-import { Game } from '../src/shared/game.ts';
+import { Predictor } from '../src/games/burrow/predict.ts';
+import { B } from '../src/games/burrow/blocks.ts';
+import { Game } from '../src/games/burrow/game.ts';
 import type { ServerMsg } from '../src/shared/protocol.ts';
-import { type Input, NEUTRAL, startingSlots } from '../src/shared/rules.ts';
-import { generate } from '../src/shared/worldgen.ts';
-import { World } from '../src/shared/world.ts';
+import { type Input, NEUTRAL, startingSlots } from '../src/games/burrow/rules.ts';
+import { generate } from '../src/games/burrow/worldgen.ts';
+import { World } from '../src/games/burrow/world.ts';
 
 let world: World;
 let game: Game;

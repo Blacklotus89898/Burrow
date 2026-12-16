@@ -1,5 +1,5 @@
-import { B, BLOCKS } from '../shared/blocks.ts';
-import { inReach, type Player } from '../shared/rules.ts';
+import { B, BLOCKS } from './blocks.ts';
+import { inReach, type Player } from './rules.ts';
 import { drawPlayer, makeAtlas, T, VARIANTS } from './art.ts';
 import { computeLight, FULL } from './light.ts';
 import type { Predictor } from './predict.ts';

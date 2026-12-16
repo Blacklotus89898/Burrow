@@ -4,10 +4,10 @@ import { copyFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { gunzipSync, gzip } from 'node:zlib';
-import type { SavedPlayer } from '../shared/game.ts';
-import { World } from '../shared/world.ts';
-import { writeSafely } from './file.ts';
-import type { Owner } from './names.ts';
+import type { SavedPlayer } from './game.ts';
+import { World } from './world.ts';
+import { writeSafely } from '../../server/file.ts';
+import type { Owner } from '../../server/names.ts';
 
 const VERSION = 1;
 const MAGIC = 'BRW1';

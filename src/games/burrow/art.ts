@@ -1,4 +1,4 @@
-import { B } from '../shared/blocks.ts';
+import { B } from './blocks.ts';
 
 /** All pictures are drawn here by code: original 16x16 pixel art. */
 export const T = 16;

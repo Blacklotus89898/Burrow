@@ -1,11 +1,11 @@
 import { existsSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Game } from '../shared/game.ts';
-import { generate } from '../shared/worldgen.ts';
+import { Game } from '../games/burrow/game.ts';
+import { generate } from '../games/burrow/worldgen.ts';
 import { startServer } from './http.ts';
 import { Names } from './names.ts';
-import { readSave, Saver } from './save.ts';
+import { readSave, Saver } from '../games/burrow/save.ts';
 
 const env = process.env;
 const dir = env.BURROW_DATA ?? 'data';

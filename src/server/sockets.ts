@@ -1,6 +1,6 @@
 import type { IncomingMessage, Server } from 'node:http';
 import { type WebSocket, WebSocketServer } from 'ws';
-import type { Game } from '../shared/game.ts';
+import type { Game } from '../games/burrow/game.ts';
 import { type JoinMsg, parseClient, type ServerMsg } from '../shared/protocol.ts';
 import type { Auth } from './auth.ts';
 import type { Names } from './names.ts';

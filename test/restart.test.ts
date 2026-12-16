@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import { readSave } from '../src/server/save.ts';
+import { readSave } from '../src/games/burrow/save.ts';
 import { PROTOCOL, type ServerMsg } from '../src/shared/protocol.ts';
-import { type Input, NEUTRAL } from '../src/shared/rules.ts';
+import { type Input, NEUTRAL } from '../src/games/burrow/rules.ts';
 
 let dir: string;
 let pages: string;

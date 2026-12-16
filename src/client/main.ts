@@ -1,13 +1,13 @@
-import { STEP } from '../shared/physics.ts';
+import { STEP } from '../games/burrow/physics.ts';
 import { stepsDue } from '../shared/loop.ts';
 import { PROTOCOL, type ServerMsg } from '../shared/protocol.ts';
-import type { Input } from '../shared/rules.ts';
-import { Hud } from './hud.ts';
-import { Controls } from './input.ts';
+import type { Input } from '../games/burrow/rules.ts';
+import { Hud } from '../games/burrow/hud.ts';
+import { Controls } from '../games/burrow/input.ts';
 import { JoinForm } from './join.ts';
 import { type Link, socketLink, soloLink } from './link.ts';
-import { Predictor } from './predict.ts';
-import { type Figure, Renderer } from './render.ts';
+import { Predictor } from '../games/burrow/predict.ts';
+import { type Figure, Renderer } from '../games/burrow/render.ts';
 
 const SHOW_LATE = 100; // ms: others are drawn slightly in the past, so that they move smoothly
 

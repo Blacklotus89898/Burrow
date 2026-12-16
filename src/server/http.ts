@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { type AddressInfo, BlockList, isIP } from 'node:net';
 import { extname, join } from 'node:path';
-import type { Game } from '../shared/game.ts';
+import type { Game } from '../games/burrow/game.ts';
 import { runLoop } from '../shared/loop.ts';
 import { Auth } from './auth.ts';
 import type { Names } from './names.ts';

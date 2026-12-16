@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { fromB64, parseClient, PROTOCOL, toB64 } from '../src/shared/protocol.ts';
-import { NEUTRAL } from '../src/shared/rules.ts';
+import { NEUTRAL } from '../src/games/burrow/rules.ts';
 
 const input = (over: object) => JSON.stringify({ t: 'input', i: { ...NEUTRAL, seq: 1, ...over } });
 

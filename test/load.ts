@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { WebSocket } from 'ws';
 import { PROTOCOL, type ServerMsg } from '../src/shared/protocol.ts';
-import { NEUTRAL } from '../src/shared/rules.ts';
+import { NEUTRAL } from '../src/games/burrow/rules.ts';
 
 const PORT = 5196;
 const PLAYERS = 8;

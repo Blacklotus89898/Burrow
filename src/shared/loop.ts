@@ -1,4 +1,4 @@
-import { STEP } from './physics.ts';
+import { STEP } from '../games/burrow/physics.ts';
 
 const MS = STEP * 1000;
 const MAX_AT_ONCE = 5;

@@ -3,10 +3,10 @@ import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, expect, test } from 'vitest';
-import { readSave, type SaveData, Saver, writeSave } from '../src/server/save.ts';
-import { B } from '../src/shared/blocks.ts';
-import { startingSlots } from '../src/shared/rules.ts';
-import { generate } from '../src/shared/worldgen.ts';
+import { readSave, type SaveData, Saver, writeSave } from '../src/games/burrow/save.ts';
+import { B } from '../src/games/burrow/blocks.ts';
+import { startingSlots } from '../src/games/burrow/rules.ts';
+import { generate } from '../src/games/burrow/worldgen.ts';
 
 let dir: string;
 let data: SaveData;

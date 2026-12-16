@@ -1,8 +1,8 @@
-import { B } from '../shared/blocks.ts';
-import type { Body } from '../shared/physics.ts';
-import { fromB64, type ServerMsg } from '../shared/protocol.ts';
-import { applyInput, type Change, type Input, type Player } from '../shared/rules.ts';
-import { World } from '../shared/world.ts';
+import { B } from './blocks.ts';
+import type { Body } from './physics.ts';
+import { fromB64, type ServerMsg } from '../../shared/protocol.ts';
+import { applyInput, type Change, type Input, type Player } from './rules.ts';
+import { World } from './world.ts';
 
 /**
  * Shows the result of your own inputs at once. When the server answers, it goes back to

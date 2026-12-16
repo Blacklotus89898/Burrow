@@ -1,9 +1,9 @@
 import { beforeEach, expect, test } from 'vitest';
-import { B } from '../src/shared/blocks.ts';
-import { Game } from '../src/shared/game.ts';
+import { B } from '../src/games/burrow/blocks.ts';
+import { Game } from '../src/games/burrow/game.ts';
 import { fromB64, type ServerMsg } from '../src/shared/protocol.ts';
-import { type Input, NEUTRAL, startingSlots } from '../src/shared/rules.ts';
-import { World } from '../src/shared/world.ts';
+import { type Input, NEUTRAL, startingSlots } from '../src/games/burrow/rules.ts';
+import { World } from '../src/games/burrow/world.ts';
 
 let w: World;
 let g: Game;

@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from 'vitest';
-import { B } from '../src/shared/blocks.ts';
-import { addItem, applyInput, type Input, NEUTRAL, type Player, type Slot, startingSlots } from '../src/shared/rules.ts';
-import { World } from '../src/shared/world.ts';
+import { B } from '../src/games/burrow/blocks.ts';
+import { addItem, applyInput, type Input, NEUTRAL, type Player, type Slot, startingSlots } from '../src/games/burrow/rules.ts';
+import { World } from '../src/games/burrow/world.ts';
 
 let w: World;
 let p: Player;
