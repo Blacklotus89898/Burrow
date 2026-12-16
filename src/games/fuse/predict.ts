@@ -44,6 +44,7 @@ export class Guess {
     this.round.cells = Uint8Array.from(m.round.cells, Number);
     this.round.fighters = structuredClone(m.round.fighters);
     this.round.bombs = structuredClone(m.round.bombs);
+    if (!this.me) this.waiting = []; // now a watcher
     for (const a of this.waiting) this.apply(a);
   }
 

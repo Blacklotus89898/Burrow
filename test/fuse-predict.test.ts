@@ -94,3 +94,11 @@ test('who watches has no fighter', () => {
   expect(guess.me).toBeNull();
   expect(guess.bombs()).toEqual([]);
 });
+
+test('a player who comes back as a watcher: an act that is still waiting is dropped', () => {
+  const guess = new Guess();
+  guess.server(message(field(), 0));
+  guess.local({ seq: 9, dir: 2, bomb: false });
+  guess.server({ ...message(field(), 0), you: -1 });
+  expect(guess.me).toBeNull();
+});

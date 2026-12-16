@@ -162,7 +162,7 @@ export const openFuse: OpenView = (root, name) => {
 
   const step = () => {
     const me = guess.me;
-    if (!send || !me || me.out) return;
+    if (!send || back || !me || me.out) return; // back: the round on the screen may be over
     from = { x: me.x, y: me.y };
     const a = { seq: ++seq, dir: keys.dir, bomb };
     bomb = false;
