@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import { B, BLOCKS } from '../src/shared/blocks.ts';
-import { World } from '../src/shared/world.ts';
+import { B, BLOCKS } from '../src/games/burrow/blocks.ts';
+import { World } from '../src/games/burrow/world.ts';
 
 test('every block number has a definition', () => {
   for (let b = B.Air; b <= B.Bedrock; b++) expect(BLOCKS[b].name).toBeTruthy();

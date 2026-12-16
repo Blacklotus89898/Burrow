@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
-import { computeLight } from '../src/client/light.ts';
-import { B } from '../src/shared/blocks.ts';
-import { World } from '../src/shared/world.ts';
+import { computeLight } from '../src/games/burrow/light.ts';
+import { B } from '../src/games/burrow/blocks.ts';
+import { World } from '../src/games/burrow/world.ts';
 
 test('light: 15 in the open, 14 at a torch, 13 next to it, 0 deep in rock', () => {
   const w = new World(128, 128);

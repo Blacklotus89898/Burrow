@@ -1,6 +1,6 @@
+import { STEP } from '../../shared/loop.ts';
 import type { World } from './world.ts';
 
-export const STEP = 1 / 20;
 export const PLAYER_W = 0.75;
 export const PLAYER_H = 1.8;
 

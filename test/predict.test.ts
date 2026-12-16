@@ -1,17 +1,17 @@
 import { beforeEach, expect, test } from 'vitest';
-import { Predictor } from '../src/client/predict.ts';
-import { B } from '../src/shared/blocks.ts';
-import { Game } from '../src/shared/game.ts';
-import type { ServerMsg } from '../src/shared/protocol.ts';
-import { type Input, NEUTRAL, startingSlots } from '../src/shared/rules.ts';
-import { generate } from '../src/shared/worldgen.ts';
-import { World } from '../src/shared/world.ts';
+import { Predictor } from '../src/games/burrow/predict.ts';
+import { B } from '../src/games/burrow/blocks.ts';
+import { Game } from '../src/games/burrow/game.ts';
+import { type BurrowMsg } from '../src/games/burrow/messages.ts';
+import { type Input, NEUTRAL, startingSlots } from '../src/games/burrow/rules.ts';
+import { generate } from '../src/games/burrow/worldgen.ts';
+import { World } from '../src/games/burrow/world.ts';
 
 let world: World;
 let game: Game;
 let p: Predictor;
 let toServer: { at: number; i: Input }[];
-let toClient: { at: number; m: ServerMsg }[];
+let toClient: { at: number; m: BurrowMsg }[];
 let now: number;
 let seq: number;
 const DELAY = 5;
@@ -36,7 +36,7 @@ beforeEach(() => {
   toClient = [];
   now = seq = 0;
   p = new Predictor(512, 256, 'a');
-  game.join('a', 'h', (m) => toClient.push({ at: now + DELAY, m: structuredClone(m) }));
+  game.join('a', (m) => toClient.push({ at: now + DELAY, m: structuredClone(m) }));
   for (let k = 0; k < 40; k++) tick({});
 });
 

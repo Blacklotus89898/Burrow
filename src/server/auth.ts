@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import type { SavedPlayer } from '../shared/game.ts';
 import { type JoinMsg, PROTOCOL, type Refusal } from '../shared/protocol.ts';
+import type { Owner } from './names.ts';
 
 const NAME = /^[A-Za-z0-9_-]{3,16}$/;
 const KEY = /^[A-Za-z0-9_-]{43}$/;
@@ -24,8 +24,8 @@ export class Auth {
     this.password = sha(password);
   }
 
-  /** known: every registered player, by name in lower case. */
-  check(m: JoinMsg, address: string, known: Map<string, SavedPlayer>): JoinResult {
+  /** ownerOf: finds a registered name, in any case. */
+  check(m: JoinMsg, address: string, ownerOf: (name: string) => Owner | undefined): JoinResult {
     if (m.v !== PROTOCOL) return { ok: false, why: 'version' };
 
     const now = this.now();
@@ -39,7 +39,7 @@ export class Auth {
     this.wrong.delete(address);
 
     if (!NAME.test(m.name)) return { ok: false, why: 'name' };
-    const owner = known.get(m.name.toLowerCase());
+    const owner = ownerOf(m.name);
     const given = m.key && KEY.test(m.key) ? m.key : null;
     if (owner?.keyHash && (!given || sha(given).toString('hex') !== owner.keyHash)) return { ok: false, why: 'taken' };
     // A name the server does not know, with a key: it was registered just before a crash.

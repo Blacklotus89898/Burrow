@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import { readSave } from '../src/server/save.ts';
+import { readSave } from '../src/games/burrow/save.ts';
 import { PROTOCOL, type ServerMsg } from '../src/shared/protocol.ts';
-import { type Input, NEUTRAL } from '../src/shared/rules.ts';
+import { type Input, NEUTRAL } from '../src/games/burrow/rules.ts';
 
 let dir: string;
 let pages: string;
@@ -33,14 +33,17 @@ async function end(signal: NodeJS.Signals) {
 
 function player(name: string, key?: string) {
   const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
-  const p = { ws, key: '', me: null as any, seq: 0, input: (i: Partial<Input>) => ws.send(JSON.stringify({ t: 'input', i: { ...NEUTRAL, ...i, seq: ++p.seq } })) };
+  const p = { ws, key: '', me: null as any, seq: 0, input: (i: Partial<Input>) => ws.send(JSON.stringify({ t: 'play', game: 'burrow', m: { i: { ...NEUTRAL, ...i, seq: ++p.seq } } })) };
   ws.on('error', () => {});
   ws.on('open', () => ws.send(JSON.stringify({ t: 'join', v: PROTOCOL, name, password: 'pw', key })));
   ws.on('message', (d) => {
     const m: ServerMsg = JSON.parse(String(d));
-    if (m.t === 'welcome') p.key = m.key;
+    if (m.t === 'welcome') {
+      p.key = m.key;
+      ws.send(JSON.stringify({ t: 'open', game: 'burrow' }));
+    }
     if (m.t === 'refused') p.me = m;
-    if (m.t === 'step') p.me = m.me;
+    if (m.t === 'play' && m.m.t === 'step') p.me = m.m.me;
   });
   return p;
 }

@@ -4,8 +4,8 @@ const TEXT: Record<Refusal | 'unreachable' | 'replaced', string> = {
   password: 'Wrong password.',
   name: 'Use 3 to 16 letters, digits, - or _ for your name.',
   taken: 'This name belongs to someone else. Choose another one.',
-  full: 'The game is full. Try again later.',
-  version: 'Burrow was updated. Reload the page.',
+  full: 'The server is full. Try again later.',
+  version: 'The arcade was updated. Reload the page.',
   wait: 'Too many wrong passwords. Wait one minute.',
   unreachable: 'The server does not answer. Try again in a moment.',
   replaced: 'You joined from another window, so this one stopped.',
@@ -57,7 +57,6 @@ export class JoinForm {
     stored.keys[name.toLowerCase()] = key;
     localStorage.setItem('burrow', JSON.stringify(stored));
     this.form.hidden = true;
-    document.body.classList.remove('out');
     (document.activeElement as HTMLElement | null)?.blur();
   }
 

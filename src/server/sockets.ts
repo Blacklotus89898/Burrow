@@ -1,8 +1,9 @@
 import type { IncomingMessage, Server } from 'node:http';
 import { type WebSocket, WebSocketServer } from 'ws';
-import type { Game } from '../shared/game.ts';
 import { type JoinMsg, parseClient, type ServerMsg } from '../shared/protocol.ts';
 import type { Auth } from './auth.ts';
+import type { Hub } from '../shared/hub.ts';
+import type { Names } from './names.ts';
 
 const MAX_PLAYERS = 8;
 const MAX_SOCKETS = 50;
@@ -14,8 +15,8 @@ const PING = 10_000;
 /** Close codes that the page understands. */
 export const REPLACED = 4001;
 
-/** Connects browsers to the game. A bad message only ever closes its own connection. */
-export function attachSockets(http: Server, game: Game, auth: Auth, addressOf: (r: IncomingMessage) => string) {
+/** Connects browsers to the hub. A bad message only ever closes its own connection. */
+export function attachSockets(http: Server, hub: Hub, names: Names, auth: Auth, addressOf: (r: IncomingMessage) => string) {
   const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 4096 });
   const playing = new Map<string, WebSocket>();
   const alive = new WeakSet<WebSocket>();
@@ -39,8 +40,7 @@ export function attachSockets(http: Server, game: Game, auth: Auth, addressOf: (
     };
 
     const join = (m: JoinMsg) => {
-      const known = new Map(game.players().map((p) => [p.name.toLowerCase(), p]));
-      const r = auth.check(m, address, known);
+      const r = auth.check(m, address, (n) => names.find(n));
       const full = r.ok && !playing.has(r.name) && playing.size >= MAX_PLAYERS;
       if (!r.ok || full) {
         const why = r.ok ? 'full' : r.why;
@@ -54,8 +54,10 @@ export function attachSockets(http: Server, game: Game, auth: Auth, addressOf: (
       const old = playing.get(name);
       playing.set(name, ws);
       old?.close(REPLACED);
-      send({ t: 'welcome', name, key: r.key, w: game.world.w, h: game.world.h });
-      game.join(name, r.keyHash, send);
+      hub.exit(name, true);
+      names.claim(name, r.keyHash);
+      send({ t: 'welcome', name, key: r.key });
+      hub.enter(name, send);
       console.log(`${name} joined from ${address}`);
     };
 
@@ -65,20 +67,20 @@ export function attachSockets(http: Server, game: Game, auth: Auth, addressOf: (
       left = Math.min(PER_SECOND, left + ((now - at) / 1000) * PER_SECOND);
       at = now;
       const m = binary || --left < 0 ? null : parseClient(String(data));
-      if (!m || (m.t === 'join') === (name !== null)) {
+      const bad = () => {
         console.log(`bad message or too many messages from ${name ?? address}`);
         ws.close(1008);
-        return;
-      }
-      if (m.t === 'join') join(m);
-      else if (playing.get(name!) === ws) game.input(name!, m.i);
+      };
+      if (!m || (m.t === 'join') === (name !== null)) return bad();
+      if (m.t === 'join') return join(m);
+      if (playing.get(name!) === ws && !hub.message(name!, m)) bad();
     });
 
     ws.on('close', () => {
       clearTimeout(late);
       if (name === null || playing.get(name) !== ws) return; // replaced by a newer window
       playing.delete(name);
-      game.leave(name);
+      hub.exit(name, true);
       console.log(`${name} left`);
     });
   });
@@ -97,7 +99,7 @@ export function attachSockets(http: Server, game: Game, auth: Auth, addressOf: (
   return {
     close() {
       clearInterval(ping);
-      for (const name of playing.keys()) game.leave(name);
+      for (const name of playing.keys()) hub.exit(name, true);
       playing.clear();
       for (const ws of wss.clients) ws.terminate();
       wss.close();

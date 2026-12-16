@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from 'vitest';
-import { B } from '../src/shared/blocks.ts';
-import { type Body, type Move, PLAYER_W, stepBody } from '../src/shared/physics.ts';
-import { World } from '../src/shared/world.ts';
+import { B } from '../src/games/burrow/blocks.ts';
+import { type Body, type Move, PLAYER_W, stepBody } from '../src/games/burrow/physics.ts';
+import { World } from '../src/games/burrow/world.ts';
 
 let world: World;
 const at = (x: number, y: number): Body => ({ x, y, vx: 0, vy: 0, grounded: false });

@@ -1,7 +1,9 @@
-import { Game } from '../shared/game.ts';
+import { Game } from '../games/burrow/game.ts';
+import { BurrowRoom } from '../games/burrow/room.ts';
+import { generate } from '../games/burrow/worldgen.ts';
+import { Hub } from '../shared/hub.ts';
 import { runLoop } from '../shared/loop.ts';
 import type { ClientMsg, ServerMsg } from '../shared/protocol.ts';
-import { generate } from '../shared/worldgen.ts';
 
 export interface Link {
   send(m: ClientMsg): void;
@@ -10,23 +12,22 @@ export interface Link {
   close(): void;
 }
 
-/** Runs the whole game in this page. Nothing is saved. */
+/** Runs Burrow in this page. Nothing is saved. */
 export function soloLink(seed: number): Link {
-  const world = generate(seed);
-  const game = new Game(world);
+  const hub = new Hub({ burrow: new BurrowRoom(new Game(generate(seed))) });
   let name = '';
-  const stop = runLoop(() => game.step());
+  const stop = runLoop(() => hub.step());
   const link: Link = {
     onMessage: () => {},
     onClose: () => {},
     send(m) {
-      if (m.t === 'input') {
-        game.input(name, m.i);
+      if (m.t !== 'join') {
+        queueMicrotask(() => hub.message(name, m)); // like a network: never answer inside the call
         return;
       }
       name = m.name;
-      link.onMessage({ t: 'welcome', name, key: '', w: world.w, h: world.h });
-      game.join(name, '', (s) => link.onMessage(structuredClone(s)));
+      link.onMessage({ t: 'welcome', name, key: '' });
+      hub.enter(name, (s) => link.onMessage(structuredClone(s)));
     },
     close() {
       stop();

@@ -1,5 +1,5 @@
-import { STEP } from './physics.ts';
-
+/** Seconds per step, for all games. */
+export const STEP = 1 / 20;
 const MS = STEP * 1000;
 const MAX_AT_ONCE = 5;
 

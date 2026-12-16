@@ -1,5 +1,5 @@
-import { BLOCKS } from '../shared/blocks.ts';
-import { type Slot, SLOTS } from '../shared/rules.ts';
+import { BLOCKS } from './blocks.ts';
+import { type Slot, SLOTS } from './rules.ts';
 import { type Atlas, T } from './art.ts';
 
 const el = (id: string) => document.getElementById(id)!;

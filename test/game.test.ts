@@ -1,19 +1,19 @@
 import { beforeEach, expect, test } from 'vitest';
-import { B } from '../src/shared/blocks.ts';
-import { Game } from '../src/shared/game.ts';
-import { fromB64, type ServerMsg } from '../src/shared/protocol.ts';
-import { type Input, NEUTRAL, startingSlots } from '../src/shared/rules.ts';
-import { World } from '../src/shared/world.ts';
+import { B } from '../src/games/burrow/blocks.ts';
+import { Game } from '../src/games/burrow/game.ts';
+import { fromB64, type BurrowMsg } from '../src/games/burrow/messages.ts';
+import { type Input, NEUTRAL, startingSlots } from '../src/games/burrow/rules.ts';
+import { World } from '../src/games/burrow/world.ts';
 
 let w: World;
 let g: Game;
-const got: Record<string, ServerMsg[]> = {};
+const got: Record<string, BurrowMsg[]> = {};
 const seq: Record<string, number> = {};
 const join = (n: string) => {
-  const box: ServerMsg[] = [];
+  const box: BurrowMsg[] = [];
   got[n] = box;
   seq[n] = 0;
-  g.join(n, 'hash-' + n, (m) => box.push(structuredClone(m)));
+  g.join(n, (m) => box.push(structuredClone(m)));
 };
 const send = (n: string, i: Partial<Input>) => g.input(n, { ...NEUTRAL, ...i, seq: ++seq[n] });
 const steps = (n: number, inputs: Record<string, Partial<Input>> = {}) => {
@@ -22,10 +22,10 @@ const steps = (n: number, inputs: Record<string, Partial<Input>> = {}) => {
     g.step();
   }
 };
-type StepMsg = Extract<ServerMsg, { t: 'step' }>;
+type StepMsg = Extract<BurrowMsg, { t: 'step' }>;
 const last = (n: string) => got[n].filter((m): m is StepMsg => m.t === 'step').at(-1)!;
 const changes = (n: string) => got[n].flatMap((m) => (m.t === 'step' ? m.changes : []));
-const saved = (name: string, x: number, y: number) => ({ name, keyHash: 'h', x, y, slots: startingSlots() });
+const saved = (name: string, x: number, y: number) => ({ name, x, y, slots: startingSlots() });
 
 beforeEach(() => {
   w = new World(512, 128);
@@ -56,7 +56,7 @@ test('a player far away gets no change, but the chunk shows it later', () => {
   expect(changes('far')).toEqual([]);
   g.leave('a');
   for (let n = 0; n < 900 && !got.far.some((m) => m.t === 'chunk' && m.cx === 8 && m.cy === 1); n++) steps(1, { far: { right: true } });
-  const chunk = got.far.find((m) => m.t === 'chunk' && m.cx === 8 && m.cy === 1) as Extract<ServerMsg, { t: 'chunk' }>;
+  const chunk = got.far.find((m) => m.t === 'chunk' && m.cx === 8 && m.cy === 1) as Extract<BurrowMsg, { t: 'chunk' }>;
   expect(fromB64(chunk.data)[(60 - 32) * 32 + 1]).toBe(B.Air);
 });
 
