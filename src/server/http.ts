@@ -1,0 +1,121 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { type AddressInfo, BlockList, isIP } from 'node:net';
+import { extname, join } from 'node:path';
+import type { Game } from '../shared/game.ts';
+import { runLoop } from '../shared/loop.ts';
+import { Auth } from './auth.ts';
+import { attachSockets } from './sockets.ts';
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.png': 'image/png',
+};
+
+export interface ServerOptions {
+  port: number;
+  /** Address to listen on; all of them when not set. */
+  host?: string;
+  password: string;
+  game: Game;
+  staticDir: string;
+  /** Address range of the gateway, such as 10.42.0.0/16. Only it may say who the visitor is. */
+  trustedProxy?: string;
+  /** Extra lines for /metrics. */
+  metrics?: () => string;
+}
+
+export async function startServer(o: ServerOptions): Promise<{ port: number; close(): Promise<void> }> {
+  const auth = new Auth(o.password);
+  const trusted = o.trustedProxy ? proxyRange(o.trustedProxy) : undefined;
+  // All files are read at the start, so a request can never reach any other file.
+  const files = new Map<string, Buffer>();
+  for (const f of readdirSync(o.staticDir, { recursive: true, withFileTypes: true })) {
+    if (!f.isFile()) continue;
+    const full = join(f.parentPath, f.name);
+    files.set(full.slice(o.staticDir.length).replaceAll('\\', '/'), readFileSync(full));
+  }
+
+  let slowest = 0;
+  const metrics = () => {
+    const text = [
+      `burrow_players ${o.game.online().length}`,
+      `burrow_step_seconds_max ${(slowest / 1000).toFixed(6)}`,
+      `process_resident_memory_bytes ${process.memoryUsage.rss()}`,
+      o.metrics?.() ?? '',
+    ].join('\n');
+    slowest = 0;
+    return text.trimEnd() + '\n';
+  };
+
+  const http = createServer((req, res) => {
+    const path = (req.url ?? '/').split('?')[0];
+    const reply = (status: number, type: string, body: string | Buffer, cache = 'no-cache') => {
+      res.writeHead(status, {
+        'Content-Type': type,
+        'Cache-Control': cache,
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer',
+        'Content-Security-Policy':
+          "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; frame-ancestors 'none'",
+      });
+      res.end(req.method === 'HEAD' ? undefined : body);
+    };
+    if (req.method !== 'GET' && req.method !== 'HEAD') return reply(405, 'text/plain', 'only GET');
+    if (path === '/health') return reply(200, 'text/plain', 'ok');
+    if (path === '/metrics') return reply(200, 'text/plain; version=0.0.4', metrics());
+    const name = path === '/' ? '/index.html' : path;
+    const file = files.get(name);
+    if (!file) return reply(404, 'text/plain', 'not found');
+    // Names in /assets/ contain a hash of the content, so they never change.
+    const cache = name.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache';
+    reply(200, TYPES[extname(name)] ?? 'application/octet-stream', file, cache);
+  });
+
+  const sockets = attachSockets(http, o.game, auth, (r) =>
+    clientAddress(r.socket.remoteAddress ?? '', r.headers['x-forwarded-for'], trusted),
+  );
+  const stop = runLoop(() => {
+    const t = performance.now();
+    o.game.step();
+    slowest = Math.max(slowest, performance.now() - t);
+  });
+
+  await new Promise<void>((done, fail) => {
+    http.once('error', fail);
+    http.listen({ port: o.port, host: o.host }, done);
+  });
+  return {
+    port: (http.address() as AddressInfo).port,
+    async close() {
+      stop();
+      sockets.close();
+      http.closeAllConnections();
+      await new Promise((done) => http.close(done));
+    },
+  };
+}
+
+/** Reads a range such as 10.42.0.0/16. A mistake must stop the start, not a later join. */
+export function proxyRange(text: string): BlockList {
+  const [net, bits] = text.split('/');
+  const list = new BlockList();
+  try {
+    if (!isIP(net) || !/^\d+$/.test(bits)) throw new Error();
+    list.addSubnet(net, Number(bits), family(net));
+  } catch {
+    throw new Error(`BURROW_TRUSTED_PROXY must be a range such as 10.42.0.0/16, not "${text}"`);
+  }
+  return list;
+}
+
+const family = (address: string) => (isIP(address) === 6 ? 'ipv6' : 'ipv4');
+
+export function clientAddress(socket: string, forwarded: string | string[] | undefined, trusted?: BlockList): string {
+  const address = socket.replace(/^::ffff:/, '');
+  if (!trusted || !forwarded || !isIP(address)) return address;
+  // The last value is the one our own gateway added; earlier ones can be invented.
+  return trusted.check(address, family(address)) ? String(forwarded).split(',').at(-1)!.trim() : address;
+}

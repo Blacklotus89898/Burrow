@@ -1,0 +1,44 @@
+name: CI
+
+# Every pushed branch, so a pull request from this repo is covered too.
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - run: npm run load
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t burrow:test .
+      - name: Starts read-only, saves at a normal stop, and loads the world again
+        run: |
+          docker run -d --name burrow --read-only --cap-drop ALL --memory 256m \
+            -v world:/data -p 8080:8080 -e BURROW_PASSWORD=ci burrow:test
+          up() { for i in $(seq 20); do curl -sf localhost:8080/health && return; sleep 1; done; docker logs burrow; exit 1; }
+          up
+          curl -sf localhost:8080/ | grep -q '<title>Burrow'
+          docker stop burrow
+          docker logs burrow 2>&1 | grep 'saved, stopped'
+          docker start burrow
+          up
+          docker logs burrow 2>&1 | grep 'loaded the world'
+          docker exec burrow /nodejs/bin/node /app/release-name.mjs Nobody
