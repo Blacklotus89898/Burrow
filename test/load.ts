@@ -1,4 +1,4 @@
-// 8 simulated players with 150 ms delay run, dig and place for 60 s. Run: npm run load
+// 8 simulated players with 150 ms delay for 60 s: 4 run, dig and place in Burrow, 4 play Short Fuse. Run: npm run load
 import { spawn } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -9,6 +9,7 @@ import { NEUTRAL } from '../src/games/burrow/rules.ts';
 
 const PORT = 5196;
 const PLAYERS = 8;
+const IN_BURROW = 4;
 const SECONDS = 60;
 const DELAY = 150;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -35,34 +36,47 @@ for (let i = 0; i < 100 && !(await metrics().catch(() => null)); i++) await wait
 
 const stats = Array.from({ length: PLAYERS }, () => ({ steps: 0, changes: 0, bytes: 0 }));
 let ending = false;
+let rounds = 0;
 for (const [n, s] of stats.entries()) {
   const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
   let at: [number, number] | null = null;
   let seq = 0;
+  const game = n < IN_BURROW ? 'burrow' : 'fuse';
+  let phase = '';
+  const answer = (m: object) =>
+    setTimeout(() => ws.readyState === ws.OPEN && ws.send(JSON.stringify({ t: 'play', game, m })), DELAY / 2);
   ws.on('open', () => ws.send(JSON.stringify({ t: 'join', v: PROTOCOL, name: 'load-' + n, password: 'load' })));
   ws.on('close', () => ending || problems.push(`player ${n} was disconnected`));
   ws.on('message', (d) =>
     setTimeout(() => {
       const outer: ServerMsg = JSON.parse(String(d));
-      if (outer.t === 'welcome') ws.send(JSON.stringify({ t: 'open', game: 'burrow' }));
-      if (outer.t !== 'play' || outer.m.t !== 'step') return;
+      if (outer.t === 'welcome') ws.send(JSON.stringify({ t: 'open', game }));
+      if (outer.t !== 'play' || (outer.m.t !== 'step' && outer.m.t !== 'state')) return;
       const m = outer.m;
       s.steps++;
       s.bytes += String(d).length;
+      if (m.t === 'state') {
+        if (n === PLAYERS - 1 && m.phase === 'round' && phase !== 'round') rounds++;
+        phase = m.phase;
+        seq++;
+        if (phase === 'wait' && seq % 10 === 0) answer({ t: 'ready', on: true });
+        if (phase === 'round') answer({ t: 'act', a: { seq, dir: (Math.floor(seq / 12) * (n + 3)) % 5, bomb: seq % 45 === n } });
+        return;
+      }
       s.changes += m.changes.length;
       at = [Math.floor(m.me.body.x), Math.round(m.me.body.y)];
       seq++;
-      const phase = Math.floor(seq / 60 + n) % 4;
+      const turn = Math.floor(seq / 60 + n) % 4;
       const i = {
         ...NEUTRAL,
         seq,
-        right: phase === 0 || (phase === 1 && n % 2 === 0),
-        left: phase === 2,
+        right: turn === 0 || (turn === 1 && n % 2 === 0),
+        left: turn === 2,
         jump: seq % 15 === 0,
-        dig: phase === 1 || phase === 3 ? at : null,
-        place: phase === 2 ? ([at[0] + 2, at[1] - 1] as [number, number]) : null,
+        dig: turn === 1 || turn === 3 ? at : null,
+        place: turn === 2 ? ([at[0] + 2, at[1] - 1] as [number, number]) : null,
       };
-      setTimeout(() => ws.readyState === ws.OPEN && ws.send(JSON.stringify({ t: 'play', game: 'burrow', m: { i } })), DELAY / 2);
+      answer({ i });
     }, DELAY / 2),
   );
 }
@@ -90,10 +104,11 @@ ending = true;
 if (fewest < expected * 0.983) problems.push('too few steps');
 if (slowest > 40) problems.push('a step was too slow');
 if (memory > 256) problems.push('too much memory');
+if (rounds < 2) problems.push('too few rounds of Short Fuse');
 if (changes < 50) problems.push('the players hardly changed the world, so this proves little');
 console.log(
   `${PLAYERS} players: ${fewest} of ${Math.round(expected)} steps, slowest step ${slowest.toFixed(1)} ms, ` +
-    `memory ${memory.toFixed(0)} MB, ${changes} block changes, ${kbps.toFixed(1)} KB/s to each player`,
+    `memory ${memory.toFixed(0)} MB, ${changes} block changes, ${rounds} rounds, ${kbps.toFixed(1)} KB/s to a player at most`,
 );
 console.log(problems.length ? 'FAIL: ' + [...new Set(problems)].join('; ') : 'PASS');
 process.exit(problems.length ? 1 : 0);

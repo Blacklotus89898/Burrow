@@ -1,20 +1,25 @@
-# Burrow
+# Burrow and the arcade
 
-A 2D digging and building game that you play in the browser with up to 8
-friends. One shared world, saved on the server. All art is drawn by the code.
+Own games that you play in the browser with friends: one server, one address, one
+password, one name. After joining you choose a game. Up to 8 people. All art is drawn
+by the code.
+
+- **Burrow:** dig and build together in one world that is saved on the server.
+- **Short Fuse:** 4 players drop bombs and the last one left wins. Bots fill the free
+  places. First to 3 round wins takes the match. Nothing is saved.
 
 ## Play
 
 Open the page, choose a name, enter the join password. A name belongs to the
-browser that used it first. `/?solo=42` plays alone, without saving.
+browser that used it first. `/?solo=42` plays Burrow alone, without saving.
 
-| Key | |
-|---|---|
-| A D | move |
-| Space | jump |
-| left mouse | dig |
-| right mouse | place |
-| 1-8 | choose a block |
+| | Burrow | Short Fuse |
+|---|---|---|
+| A D | move | move, also W S |
+| arrow keys | move | move |
+| Space | jump | ready, then bomb |
+| left, right mouse | dig, place | |
+| 1-8 | choose a block | |
 
 ## Run
 
@@ -27,27 +32,42 @@ BURROW_PASSWORD=choose-one npm start     # http://localhost:8080
 | Variable | Default | |
 |---|---|---|
 | `BURROW_PASSWORD` | none, required | join password |
-| `BURROW_DATA` | `data` (`/data` in the image) | where the world is saved |
+| `BURROW_DATA` | `data` (`/data` in the image) | where the world and the names are saved |
 | `PORT`, `BURROW_HOST` | `8080`, all addresses | where to listen |
 | `BURROW_SEED` | random | only for a new world |
 | `BURROW_TRUSTED_PROXY` | none | address range of the gateway, such as `10.42.0.0/16` |
 
 `/health` and `/metrics` need no login and show counts only, no names.
+`burrow_players` counts everybody on the server, `arcade_people{game="..."}` the people
+in one game.
 
-## The saved world
+## What is saved
 
-Saved every 30 s if something changed, and at a normal stop. `world-<time>.burrow`
-are hourly copies, the newest 5. A damaged world stops the start: copy one of
-those over `world.burrow`.
+- `world.burrow`: the Burrow world. Saved every 30 s if something changed, and at a normal
+  stop. `world-<time>.burrow` are hourly copies, the newest 5. A damaged world stops the
+  start: copy one of those over `world.burrow`.
+- `names.json`: which name belongs to which browser, for all games.
+- `world-before-arcade.burrow`: the world as it was before the names moved out of it.
 
 A player lost their browser data? `node dist/release-name.mjs <name>` (in the
 image: `/nodejs/bin/node /app/release-name.mjs <name>`) frees the name. Position
 and items stay.
 
+A fault in a game closes that game and sends its people back to the game page; in Short
+Fuse only the room with the fault. The server restarts by itself when a game is closed and
+nobody plays.
+
+## Add a game
+
+1. `src/shared/room.ts`: add its id to `GAMES`.
+2. `src/games/<id>/`: a class that implements `Room` (server) and a function `OpenView`
+   (page, see `src/games/view.ts`).
+3. Register them in `src/server/main.ts` and in `CARDS` in `src/client/lobby.ts`.
+
 ## Test
 
 ```sh
 npm run check && npm test
-npm run e2e      # two real browsers
-npm run load     # 8 simulated players for 60 s
+npm run e2e      # real browsers
+npm run load     # 8 simulated players in both games for 60 s
 ```
