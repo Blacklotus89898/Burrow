@@ -129,3 +129,12 @@ test('works over plain http on the network address, as for friends', async ({ br
   await join_(page, 'Steve');
   await inGame(page);
 });
+
+test('a server that never answers is explained, instead of waiting forever', async ({ browser }) => {
+  const page = await visit(browser);
+  await page.routeWebSocket(/\/ws$/, () => {}); // accepts the connection, then silence
+  await page.reload();
+  await join_(page, 'Steve');
+  await expect(page.getByRole('alert')).toContainText('does not answer', { timeout: 10_000 });
+  await expect(page.getByRole('button', { name: 'Join' })).toBeEnabled();
+});

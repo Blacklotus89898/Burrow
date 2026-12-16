@@ -159,6 +159,7 @@ function between(t: Track, at: number): { x: number; y: number } {
 
 const REPLACED = 4001; // same number as in server/sockets.ts
 const RETRY = [1000, 2000, 4000, 5000];
+const ANSWER_WITHIN = 6000;
 
 const screen = play();
 const status = document.getElementById('status')!;
@@ -169,8 +170,15 @@ function join(name: string, password: string, tries: number): void {
   const link = socketLink(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
   let joined = false;
   let refused = false;
+  let over = false;
+  const silent = setTimeout(() => {
+    link.close();
+    lost(1006); // closing a dead connection can take long, so do not wait for it
+  }, ANSWER_WITHIN);
 
   link.onMessage = (m) => {
+    if (over) return;
+    clearTimeout(silent);
     if (m.t === 'refused') {
       if (tries > 0 && (m.why === 'full' || m.why === 'wait')) return; // keep trying
       refused = true;
@@ -186,7 +194,10 @@ function join(name: string, password: string, tries: number): void {
     }
     screen.receive(m);
   };
-  link.onClose = (code) => {
+  const lost = (code: number) => {
+    if (over) return;
+    over = true;
+    clearTimeout(silent);
     if (joined) screen.connect(null);
     if (refused) return;
     if (code === REPLACED) return form.show('replaced');
@@ -196,6 +207,7 @@ function join(name: string, password: string, tries: number): void {
     const n = joined ? 0 : tries;
     setTimeout(() => join(name, password, n + 1), RETRY[Math.min(n, RETRY.length - 1)]);
   };
+  link.onClose = lost;
   link.send({ t: 'join', v: PROTOCOL, name, password, key: form.key(name) });
 }
 
