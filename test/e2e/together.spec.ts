@@ -1,0 +1,131 @@
+import { type ChildProcess, execSync, spawn } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { networkInterfaces, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { type Browser, expect, type Page, test } from '@playwright/test';
+
+const PORT = 5198;
+let data: string;
+let server: ChildProcess | null = null;
+
+async function start() {
+  server = spawn('node', ['dist/main.mjs'], {
+    env: { ...process.env, PORT: String(PORT), BURROW_PASSWORD: 'let me in', BURROW_DATA: data },
+    stdio: 'inherit',
+  });
+  await expect.poll(() => fetch(`http://127.0.0.1:${PORT}/health`).then((r) => r.status, () => 0)).toBe(200);
+}
+async function stop() {
+  const p = server;
+  server = null;
+  if (!p || p.exitCode !== null) return;
+  await new Promise((done) => p.once('exit', done).kill());
+}
+
+test.beforeAll(() => void execSync('npm run build', { stdio: 'ignore' }));
+test.beforeEach(async () => {
+  data = mkdtempSync(join(tmpdir(), 'burrow-e2e-'));
+  await start();
+});
+test.afterEach(async ({ browser }) => {
+  // Open pages would reconnect to the next test's server and take the names.
+  for (const c of browser.contexts()) await c.close();
+  await stop();
+});
+
+const online = (p: Page) => p.evaluate(() => [...(window as any).burrow.online()].sort());
+const me = (p: Page) => p.evaluate(() => structuredClone((window as any).burrow.me()));
+const block = (p: Page, x: number, y: number) => p.evaluate(([a, b]) => (window as any).burrow.block(a, b), [x, y]);
+
+async function visit(browser: Browser, host = '127.0.0.1') {
+  const page = await (await browser.newContext()).newPage();
+  page.on('pageerror', (e) => expect(String(e)).toBe(''));
+  await page.goto(`http://${host}:${PORT}/?debug`);
+  return page;
+}
+async function join_(page: Page, name: string, password = 'let me in') {
+  await page.getByLabel('Name').fill(name);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Join' }).click();
+}
+const inGame = (p: Page) => p.waitForFunction(() => (window as any).burrow?.me()?.body.grounded);
+
+test('two friends see each other, and see each other dig', async ({ browser }) => {
+  const steve = await visit(browser);
+  const alex = await visit(browser);
+  await join_(steve, 'Steve');
+  await join_(alex, 'Alex');
+  await inGame(steve);
+  await inGame(alex);
+  await expect.poll(() => online(steve)).toEqual(['Alex', 'Steve']);
+  await expect.poll(() => online(alex)).toEqual(['Alex', 'Steve']);
+
+  const { body } = await me(steve);
+  const [x, y] = [Math.floor(body.x), Math.round(body.y)];
+  expect(await block(alex, x, y)).not.toBe(0);
+  const at = await steve.evaluate(([a, b]) => (window as any).burrow.screen(a, b), [x, y]);
+  await steve.mouse.move(at.x, at.y);
+  await steve.mouse.down();
+  await expect.poll(() => block(steve, x, y)).toBe(0);
+  await steve.mouse.up();
+  await expect.poll(() => block(alex, x, y), { timeout: 1000 }).toBe(0);
+});
+
+test('a wrong password is explained, and the right one works after it', async ({ browser }) => {
+  const page = await visit(browser);
+  await join_(page, 'Steve', 'nope');
+  await expect(page.getByRole('alert')).toHaveText('Wrong password.');
+  await join_(page, 'Steve');
+  await inGame(page);
+});
+
+test('a taken name is explained; the owner keeps it after a reload', async ({ browser }) => {
+  const steve = await visit(browser);
+  await join_(steve, 'Steve');
+  await inGame(steve);
+  const other = await visit(browser);
+  await join_(other, 'steve');
+  await expect(other.getByRole('alert')).toContainText('belongs to someone else');
+  await steve.reload();
+  await expect(steve.getByLabel('Name')).toHaveValue('Steve');
+  await join_(steve, 'Steve');
+  await inGame(steve);
+});
+
+test('both come back by themselves after the server restarts', async ({ browser }) => {
+  const steve = await visit(browser);
+  const alex = await visit(browser);
+  await join_(steve, 'Steve');
+  await join_(alex, 'Alex');
+  await inGame(steve);
+  await inGame(alex);
+  await stop();
+  for (const p of [steve, alex]) await expect(p.getByRole('status')).toContainText('Connection lost');
+  await start();
+  for (const p of [steve, alex]) {
+    await expect(p.getByRole('status')).toBeHidden({ timeout: 15_000 });
+    await expect.poll(() => online(p)).toEqual(['Alex', 'Steve']);
+  }
+});
+
+test('a second window takes over, and the first one does not fight back', async ({ browser }) => {
+  const first = await visit(browser);
+  await join_(first, 'Steve');
+  await inGame(first);
+  const second = await first.context().newPage();
+  await second.goto(`http://127.0.0.1:${PORT}/?debug`);
+  await join_(second, 'Steve');
+  await inGame(second);
+  await expect(first.getByRole('alert')).toContainText('another window');
+  await second.waitForTimeout(3000);
+  await expect(second.getByRole('status')).toBeHidden();
+});
+
+test('works over plain http on the network address, as for friends', async ({ browser }) => {
+  const lan = Object.values(networkInterfaces()).flat().find((i) => i && i.family === 'IPv4' && !i.internal)?.address;
+  test.skip(!lan);
+  const page = await visit(browser, lan);
+  expect(await page.evaluate(() => isSecureContext)).toBe(false);
+  await join_(page, 'Steve');
+  await inGame(page);
+});

@@ -6,7 +6,7 @@ import { generate } from '../shared/worldgen.ts';
 export interface Link {
   send(m: ClientMsg): void;
   onMessage: (m: ServerMsg) => void;
-  onClose: () => void;
+  onClose: (code: number) => void;
   close(): void;
 }
 
@@ -30,8 +30,28 @@ export function soloLink(seed: number): Link {
     },
     close() {
       stop();
-      link.onClose();
+      link.onClose(1000);
     },
   };
+  return link;
+}
+
+/** The game on the server. Messages sent before the connection is open are kept. */
+export function socketLink(url: string): Link {
+  const ws = new WebSocket(url);
+  const early: string[] = [];
+  const link: Link = {
+    onMessage: () => {},
+    onClose: () => {},
+    send(m) {
+      const text = JSON.stringify(m);
+      if (ws.readyState === WebSocket.OPEN) ws.send(text);
+      else if (ws.readyState === WebSocket.CONNECTING) early.push(text);
+    },
+    close: () => ws.close(),
+  };
+  ws.onopen = () => early.forEach((text) => ws.send(text));
+  ws.onmessage = (e) => link.onMessage(JSON.parse(e.data));
+  ws.onclose = (e) => link.onClose(e.code);
   return link;
 }

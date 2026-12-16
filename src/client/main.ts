@@ -1,10 +1,11 @@
 import { STEP } from '../shared/physics.ts';
 import { stepsDue } from '../shared/loop.ts';
-import { PROTOCOL } from '../shared/protocol.ts';
+import { PROTOCOL, type ServerMsg } from '../shared/protocol.ts';
 import type { Input } from '../shared/rules.ts';
 import { Hud } from './hud.ts';
 import { Controls } from './input.ts';
-import { type Link, soloLink } from './link.ts';
+import { JoinForm } from './join.ts';
+import { type Link, socketLink, soloLink } from './link.ts';
 import { Predictor } from './predict.ts';
 import { type Figure, Renderer } from './render.ts';
 
@@ -18,10 +19,13 @@ const hud = new Hud(view.atlas, (slot) => (controls.slot = slot));
 
 type Track = { at: number; x: number; y: number }[];
 
-function play(link: Link, name: string): void {
+/** Draws the game and sends the controls. One of these lives as long as the page. */
+function play() {
+  let link: Link | null = null;
+  let name = '';
   let game: Predictor | null = null;
   let seq = 0;
-  let due = stepsDue(performance.now());
+  const due = stepsDue(performance.now());
   let lastStep = performance.now();
   let from = { x: 0, y: 0 };
   // After a correction by the server, slide to the right place instead of jumping.
@@ -29,10 +33,13 @@ function play(link: Link, name: string): void {
   const tracks = new Map<string, Track>();
   const figures = new Map<string, Figure>();
 
-  link.onMessage = (m) => {
+  const receive = (m: ServerMsg) => {
     if (m.t === 'welcome') {
+      name = m.name;
       game = new Predictor(m.w, m.h, m.name);
       seq = 0;
+      off = { x: 0, y: 0 };
+      tracks.clear();
       return;
     }
     if (!game) return;
@@ -62,7 +69,7 @@ function play(link: Link, name: string): void {
   };
 
   const step = () => {
-    if (!game?.me) return;
+    if (!link || !game?.me) return;
     const t = target();
     const at: [number, number] | null = t && game.world.inside(t.x, t.y) ? [t.x, t.y] : null;
     const { left, right, jump, slot } = controls;
@@ -124,7 +131,6 @@ function play(link: Link, name: string): void {
     hud.update(slots, controls.slot, [name, ...tracks.keys()]);
   };
 
-  link.send({ t: 'join', v: PROTOCOL, name, password: '' });
   requestAnimationFrame(frame);
 
   if (options.has('debug')) {
@@ -135,6 +141,11 @@ function play(link: Link, name: string): void {
       screen: (x: number, y: number) => view.toScreen(x + 0.5, y + 0.5),
     };
   }
+  return {
+    receive,
+    /** null = not connected: the picture stays and the player stands still. */
+    connect: (l: Link | null) => void (link = l),
+  };
 }
 
 function between(t: Track, at: number): { x: number; y: number } {
@@ -146,4 +157,51 @@ function between(t: Track, at: number): { x: number; y: number } {
   return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
 }
 
-play(soloLink(Number(options.get('solo') || 42)), 'You');
+const REPLACED = 4001; // same number as in server/sockets.ts
+const RETRY = [1000, 2000, 4000, 5000];
+
+const screen = play();
+const status = document.getElementById('status')!;
+const form = new JoinForm((name, password) => join(name, password, 0));
+
+/** tries: 0 for the first time, higher when coming back after a lost connection. */
+function join(name: string, password: string, tries: number): void {
+  const link = socketLink(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  let joined = false;
+  let refused = false;
+
+  link.onMessage = (m) => {
+    if (m.t === 'refused') {
+      if (tries > 0 && (m.why === 'full' || m.why === 'wait')) return; // keep trying
+      refused = true;
+      status.hidden = true;
+      form.show(m.why);
+      return;
+    }
+    if (m.t === 'welcome') {
+      joined = true;
+      form.welcome(m.name, m.key);
+      status.hidden = true;
+      screen.connect(link);
+    }
+    screen.receive(m);
+  };
+  link.onClose = (code) => {
+    if (joined) screen.connect(null);
+    if (refused) return;
+    if (code === REPLACED) return form.show('replaced');
+    if (!joined && tries === 0) return form.show('unreachable');
+    status.textContent = 'Connection lost. Reconnecting...';
+    status.hidden = false;
+    const n = joined ? 0 : tries;
+    setTimeout(() => join(name, password, n + 1), RETRY[Math.min(n, RETRY.length - 1)]);
+  };
+  link.send({ t: 'join', v: PROTOCOL, name, password, key: form.key(name) });
+}
+
+if (options.has('solo')) {
+  const link = soloLink(Number(options.get('solo')) || 42);
+  link.onMessage = screen.receive;
+  link.send({ t: 'join', v: PROTOCOL, name: 'You', password: '' });
+  screen.connect(link);
+} else form.show(null);

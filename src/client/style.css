@@ -89,3 +89,82 @@ canvas#view {
   bottom: -1px;
   font-size: 13px;
 }
+[hidden] {
+  display: none !important;
+}
+body.out #players,
+body.out #help,
+body.out #item,
+body.out #hotbar {
+  visibility: hidden;
+}
+body.out {
+  background: linear-gradient(#4d9be0, #bfe3f2 60%, #58a843 60%, #478c37 63%, #8a5a3a 63%, #3a2619);
+}
+body.out canvas#view {
+  visibility: hidden;
+}
+#join {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -55%);
+  width: min(340px, 92vw);
+  padding: 22px 26px;
+  display: grid;
+  gap: 12px;
+  background: #10131ff2;
+  border: 3px solid #2c3350;
+}
+#join h1 {
+  margin: 0;
+  color: #ffd257;
+  font-size: 34px;
+  letter-spacing: 2px;
+}
+#join input {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 9px;
+  border: 2px solid #3d4a73;
+  background: #1b2033;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+#join button {
+  padding: 10px;
+  border: 0;
+  background: #58a843;
+  color: #0e1a0a;
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+#join button:disabled {
+  opacity: 0.5;
+}
+#join input:focus-visible,
+#join button:focus-visible,
+#join a:focus-visible {
+  outline: 2px solid #ffd257;
+}
+#join p {
+  margin: 0;
+  min-height: 1.4em;
+  color: #ff9d8a;
+}
+#join a {
+  color: #a9b4d6;
+  font-weight: 400;
+}
+#status {
+  position: fixed;
+  top: 30%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 20px;
+  background: #10131ff2;
+  border: 2px solid #ffd257;
+}

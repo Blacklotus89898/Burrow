@@ -9,6 +9,16 @@
   </head>
   <body>
     <canvas id="view"></canvas>
+    <form id="join" hidden>
+      <h1>Burrow</h1>
+      <label>Name <input name="name" required minlength="3" maxlength="16" autocomplete="username" spellcheck="false" /></label>
+      <label>Password <input name="password" type="password" required autocomplete="current-password" /></label>
+      <p role="alert"></p>
+      <button>Join</button>
+      <button type="button" id="reload" hidden>Reload the page</button>
+      <a href="/?solo=42">Try it alone (nothing is saved)</a>
+    </form>
+    <div id="status" role="status" hidden></div>
     <div id="players"></div>
     <div id="help">
       <b>A D</b> move &nbsp; <b>Space</b> jump &nbsp; <b>left mouse</b> dig &nbsp; <b>right mouse</b> place &nbsp;
