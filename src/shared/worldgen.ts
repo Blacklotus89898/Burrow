@@ -93,15 +93,23 @@ function plantTree(world: World, x: number, foot: number, height: number): void 
   for (let y = foot; y > crown; y--) world.set(x, y, B.Wood);
 }
 
-/** Feet of a new player: on the ground near the middle, not down a hole. */
+function groundAt(world: World, x: number): number {
+  let y = 0;
+  while (!world.isSolid(x, y)) y++;
+  return y;
+}
+
+/** Feet of a new player: near the middle, on ground that is as flat as possible. */
 export function spawnPoint(world: World): { x: number; y: number } {
   const middle = Math.floor(world.w / 2);
-  for (let step = 0; step < world.w; step++) {
+  let best = { x: middle, y: groundAt(world, middle), rough: Infinity };
+  for (let step = 0; step < world.w - 20 && best.rough > 2; step++) {
     const x = middle + (step % 2 ? (step + 1) / 2 : -step / 2);
-    if (x < 1 || x >= world.w - 1) continue;
-    let y = 0;
-    while (y < world.h && !world.isSolid(x, y)) y++;
-    if (y <= SURFACE_LOW && y > 1 && y < world.h) return { x: x + 0.5, y };
+    const y = groundAt(world, x);
+    if (y < 2) continue;
+    let rough = 0;
+    for (let dx = -6; dx <= 6; dx++) rough = Math.max(rough, Math.abs(groundAt(world, x + dx) - y));
+    if (rough < best.rough) best = { x, y, rough };
   }
-  throw new Error('no free place to start in this world');
+  return { x: best.x + 0.5, y: best.y };
 }

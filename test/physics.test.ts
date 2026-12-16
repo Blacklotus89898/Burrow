@@ -59,3 +59,13 @@ test('hits its head on a low ceiling and fits in a gap 2 blocks high', () => {
   expect(b.x).toBeGreaterThan(15);
   expect(run(1, { jump: true }, b).y).toBeGreaterThan(39.7);
 });
+
+test('walks up steps of 1 block without jumping, but not under a low ceiling', () => {
+  for (let s = 0; s < 4; s++) for (let x = 14 + s * 2; x < 40; x++) world.set(x, 39 - s, B.Stone);
+  const b = run(40, { right: true });
+  expect(b.x).toBeGreaterThan(22);
+  expect(b.y).toBeCloseTo(36);
+  world.set(13, 37, B.Stone);
+  world.set(14, 37, B.Stone);
+  expect(run(40, { right: true }).x).toBeLessThan(14);
+});

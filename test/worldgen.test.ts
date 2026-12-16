@@ -37,3 +37,15 @@ test('spawn is free and stands on ground, for 20 seeds', () => {
     expect(g.isSolid(x, p.y - 1) || g.isSolid(x, p.y - 2)).toBe(false);
   }
 }, 30_000);
+
+test('the ground around the start is easy: at most 4 blocks up or down within 6 blocks', () => {
+  for (let s = 0; s < 10; s++) {
+    const g = generate(s);
+    const p = spawnPoint(g);
+    for (let dx = -6; dx <= 6; dx++) {
+      let y = 0;
+      while (!g.isSolid(Math.floor(p.x) + dx, y)) y++;
+      expect(Math.abs(y - p.y)).toBeLessThanOrEqual(4);
+    }
+  }
+}, 30_000);

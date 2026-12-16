@@ -35,9 +35,10 @@ export function stepBody(w: World, b: Body, m: Move): void {
     const gain = RUN_UP * dt;
     b.vx = want > b.vx ? Math.min(want, b.vx + gain) : Math.max(want, b.vx - gain);
     if (m.jump && b.grounded) b.vy = -JUMP;
+    const walking = b.grounded && !m.jump;
     b.grounded = false;
     b.vy = Math.min(FALL_LIMIT, b.vy + GRAVITY * dt);
-    moveX(w, b, b.vx * dt);
+    moveX(w, b, b.vx * dt, walking);
     moveY(w, b, b.vy * dt);
   }
 }
@@ -52,9 +53,14 @@ export function isFree(w: World, x: number, y: number): boolean {
   return true;
 }
 
-function moveX(w: World, b: Body, dx: number): void {
+function moveX(w: World, b: Body, dx: number, walking: boolean): void {
   if (isFree(w, b.x + dx, b.y)) {
     b.x += dx;
+    return;
+  }
+  if (walking && isFree(w, b.x, b.y - 1) && isFree(w, b.x + dx, b.y - 1)) {
+    b.x += dx; // step up one block
+    b.y -= 1;
     return;
   }
   const half = PLAYER_W / 2;
