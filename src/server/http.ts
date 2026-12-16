@@ -2,9 +2,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { type AddressInfo, BlockList, isIP } from 'node:net';
 import { extname, join } from 'node:path';
-import type { Game } from '../games/burrow/game.ts';
 import { runLoop } from '../shared/loop.ts';
 import { Auth } from './auth.ts';
+import type { Hub } from '../shared/hub.ts';
 import type { Names } from './names.ts';
 import { attachSockets } from './sockets.ts';
 
@@ -20,7 +20,7 @@ export interface ServerOptions {
   /** Address to listen on; all of them when not set. */
   host?: string;
   password: string;
-  game: Game;
+  hub: Hub;
   names: Names;
   staticDir: string;
   /** Address range of the gateway, such as 10.42.0.0/16. Only it may say who the visitor is. */
@@ -43,7 +43,8 @@ export async function startServer(o: ServerOptions): Promise<{ port: number; clo
   let slowest = 0;
   const metrics = () => {
     const text = [
-      `burrow_players ${o.game.online().length}`,
+      `burrow_players ${o.hub.online().length}`, // on the whole server; the homelab knows this name
+      ...Object.entries(o.hub.people()).map(([g, names]) => `arcade_people{game="${g}"} ${names.length}`),
       `burrow_step_seconds_max ${(slowest / 1000).toFixed(6)}`,
       `process_resident_memory_bytes ${process.memoryUsage.rss()}`,
       o.metrics?.() ?? '',
@@ -76,12 +77,12 @@ export async function startServer(o: ServerOptions): Promise<{ port: number; clo
     reply(200, TYPES[extname(name)] ?? 'application/octet-stream', file, cache);
   });
 
-  const sockets = attachSockets(http, o.game, o.names, auth, (r) =>
+  const sockets = attachSockets(http, o.hub, o.names, auth, (r) =>
     clientAddress(r.socket.remoteAddress ?? '', r.headers['x-forwarded-for'], trusted),
   );
   const stop = runLoop(() => {
     const t = performance.now();
-    o.game.step();
+    o.hub.step();
     slowest = Math.max(slowest, performance.now() - t);
   });
 

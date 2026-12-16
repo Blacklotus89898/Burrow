@@ -5,16 +5,19 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { clientAddress, proxyRange, startServer } from '../src/server/http.ts';
+import { Hub } from '../src/shared/hub.ts';
 import { Names } from '../src/server/names.ts';
 import { Game } from '../src/games/burrow/game.ts';
 import { PROTOCOL, type ServerMsg } from '../src/shared/protocol.ts';
 import { NEUTRAL } from '../src/games/burrow/rules.ts';
+import { BurrowRoom } from '../src/games/burrow/room.ts';
 import { generate } from '../src/games/burrow/worldgen.ts';
 
 const PASSWORD = 'correct-horse';
 let server: Awaited<ReturnType<typeof startServer>>;
 let game: Game;
 let names: Names;
+let hub: Hub;
 const open: WebSocket[] = [];
 
 function client() {
@@ -33,13 +36,20 @@ function client() {
       await vi.waitFor(() => expect(got.length || c.closed).toBeTruthy());
       return got[0];
     },
+    async play(name: string, over: object = {}) {
+      const first = await c.join(name, over);
+      c.send({ t: 'open', game: 'burrow' });
+      await vi.waitFor(() => expect(steps(c)).toBeGreaterThan(0));
+      return first;
+    },
+    act: (i: object) => c.send({ t: 'play', game: 'burrow', m: { i } }),
   };
   ws.on('message', (d) => got.push(JSON.parse(String(d))));
   ws.on('close', (code) => (c.closed = code));
   ws.on('error', () => {});
   return c;
 }
-const steps = (c: ReturnType<typeof client>) => c.got.filter((m) => m.t === 'step').length;
+const steps = (c: ReturnType<typeof client>) => c.got.filter((m) => m.t === 'play' && m.m.t === 'step').length;
 
 beforeEach(async () => {
   const root = mkdtempSync(join(tmpdir(), 'burrow-'));
@@ -48,8 +58,9 @@ beforeEach(async () => {
   writeFileSync(join(root, 'client/index.html'), '<title>Burrow</title>');
   writeFileSync(join(root, 'client/assets/a.js'), '1');
   game = new Game(generate(1, 512, 256));
+  hub = new Hub({ burrow: new BurrowRoom(game) });
   names = await Names.open(join(root, 'data'), []);
-  server = await startServer({ port: 0, password: PASSWORD, game, names, staticDir: join(root, 'client') });
+  server = await startServer({ port: 0, password: PASSWORD, hub, names, staticDir: join(root, 'client') });
 });
 afterEach(async () => {
   for (const ws of open.splice(0)) ws.terminate();
@@ -59,9 +70,10 @@ afterEach(async () => {
 test('join, play, and the rest of the game goes on when one leaves', async () => {
   const a = client();
   const b = client();
-  expect(await a.join('Steve')).toMatchObject({ t: 'welcome', name: 'Steve', w: 512, h: 256 });
-  await b.join('Alex');
-  await vi.waitFor(() => expect(a.got.at(-1)).toMatchObject({ t: 'step', others: [{ name: 'Alex' }] }));
+  expect(await a.play('Steve')).toMatchObject({ t: 'welcome', name: 'Steve' });
+  expect(a.got.find((m) => m.t === 'play')).toMatchObject({ m: { t: 'world', w: 512, h: 256 } });
+  await b.play('Alex');
+  await vi.waitFor(() => expect(a.got.at(-1)).toMatchObject({ m: { t: 'step', others: [{ name: 'Alex' }] } }));
   b.ws.close();
   await vi.waitFor(() => expect(game.online()).toEqual(['Steve']));
 });
@@ -79,21 +91,22 @@ test('9th player: full; a player already in the game can still reconnect and rep
   for (let i = 1; i < 8; i++) await all[i].join('p-' + i);
   expect(await client().join('p-8')).toEqual({ t: 'refused', why: 'full' });
   const again = client();
-  expect(await again.join('p-0', { key: (first as any).key })).toMatchObject({ t: 'welcome' });
+  expect(await again.play('p-0', { key: (first as any).key })).toMatchObject({ t: 'welcome' });
   await vi.waitFor(() => expect(all[0].closed).toBe(4001));
   await vi.waitFor(() => expect(steps(again)).toBeGreaterThan(3));
-  expect(game.online()).toHaveLength(8);
+  expect(hub.online()).toHaveLength(8);
 });
 
 test('garbage, a 5 KB message and 100 messages at once close only that connection', async () => {
   const good = client();
-  await good.join('Good');
-  const bad = [client(), client(), client(), client()];
-  for (const [i, c] of bad.entries()) await c.join('bad-' + i);
+  await good.play('Good');
+  const bad = [client(), client(), client(), client(), client()];
+  for (const [i, c] of bad.entries()) await c.play('bad-' + i);
   bad[0].ws.send('{{{');
   bad[1].ws.send('x'.repeat(5000));
-  for (let i = 0; i < 100; i++) bad[2].send({ t: 'input', i: { ...NEUTRAL, seq: i } });
+  for (let i = 0; i < 100; i++) bad[2].act({ ...NEUTRAL, seq: i });
   bad[3].ws.send(Buffer.from([1, 2, 3]));
+  bad[4].act({ seq: 'x' });
   await vi.waitFor(() => expect(bad.every((c) => c.closed)).toBe(true));
   const n = steps(good);
   await vi.waitFor(() => expect(steps(good)).toBeGreaterThan(n + 5));
@@ -101,10 +114,19 @@ test('garbage, a 5 KB message and 100 messages at once close only that connectio
   expect(game.online()).toEqual(['Good']);
 });
 
+test('metrics count everybody on the server, and the people in each game', async () => {
+  await client().join('Steve');
+  await client().play('Alex');
+  const text = await (await fetch(`http://127.0.0.1:${server.port}/metrics`)).text();
+  expect(text).toMatch(/^burrow_players 2$/m);
+  expect(text).toMatch(/^arcade_people\{game="burrow"\} 1$/m);
+  expect(text).toMatch(/^arcade_people\{game="fuse"\} 0$/m);
+});
+
 test('input before joining closes the connection', async () => {
   const a = client();
   await a.ready;
-  a.send({ t: 'input', i: { ...NEUTRAL, seq: 1 } });
+  a.act({ ...NEUTRAL, seq: 1 });
   await vi.waitFor(() => expect(a.closed).toBeTruthy());
 });
 
@@ -137,7 +159,7 @@ test('the address behind a proxy is used only when the proxy is trusted', () => 
 });
 
 test.each(['10.42.0.0', '10.42.0.0/99', 'gateway/16', '/'])('proxy range %j stops the start, not a later join', async (trustedProxy) => {
-  await expect(startServer({ port: 0, password: PASSWORD, game, names, staticDir: tmpdir() + '/none', trustedProxy })).rejects.toThrow(/BURROW_TRUSTED_PROXY/);
+  await expect(startServer({ port: 0, password: PASSWORD, hub, names, staticDir: tmpdir() + '/none', trustedProxy })).rejects.toThrow(/BURROW_TRUSTED_PROXY/);
 });
 
 test('the password is never in the log output', async () => {

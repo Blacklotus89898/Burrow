@@ -1,11 +1,10 @@
 import { isFree } from './physics.ts';
-import { type ServerMsg, toB64 } from '../../shared/protocol.ts';
+import { InputQueue } from '../../shared/queue.ts';
+import { type BurrowMsg, toB64 } from './messages.ts';
 import { applyInput, type Change, type Input, NEUTRAL, type Player, type Slot, startingSlots } from './rules.ts';
 import { CHUNK, type World } from './world.ts';
 import { spawnPoint } from './worldgen.ts';
 
-const QUEUE = 10;
-const MAX_WAIT = 10; // steps without input before the player is treated as idle
 const CHUNKS_AROUND = 2;
 
 export interface SavedPlayer {
@@ -15,17 +14,12 @@ export interface SavedPlayer {
   slots: Slot[];
 }
 
-type Send = (m: ServerMsg) => void;
+type Send = (m: BurrowMsg) => void;
 
 interface Online {
   player: Player;
   send: Send;
-  queue: Input[];
-  ack: number;
-  /** Steps in a row without input. */
-  waited: number;
-  /** Steps this player may still catch up after late inputs. */
-  owed: number;
+  inputs: InputQueue<Input>;
   chunks: Set<string>;
 }
 
@@ -57,10 +51,7 @@ export class Game {
         dig: null,
       },
       send,
-      queue: [],
-      ack: 0,
-      waited: 0,
-      owed: 0,
+      inputs: new InputQueue(),
       chunks: new Set(),
     });
     this.dirty = true;
@@ -75,29 +66,13 @@ export class Game {
   }
 
   input(name: string, i: Input): void {
-    const o = this.active.get(name);
-    if (!o) return;
-    o.queue.push(i);
-    if (o.queue.length > QUEUE) o.queue.shift();
+    this.active.get(name)?.inputs.push(i);
   }
 
   step(): void {
     const changes: Change[] = [];
     for (const o of this.active.values()) {
-      const next = o.queue.shift();
-      if (next) {
-        this.apply(o, next, changes);
-        o.waited = 0;
-        if (o.owed > 0 && o.queue.length > 0) {
-          this.apply(o, o.queue.shift()!, changes);
-          o.owed--;
-        }
-      } else if (++o.waited <= MAX_WAIT) {
-        o.owed = Math.min(QUEUE, o.owed + 1);
-      } else {
-        // o.owed stays: the late inputs may still come, and must not wait in the queue forever.
-        this.apply(o, { ...NEUTRAL, seq: o.ack }, changes);
-      }
+      for (const i of o.inputs.next(NEUTRAL)) this.apply(o, i, changes);
     }
     if (this.active.size > 0) this.dirty = true;
 
@@ -109,7 +84,7 @@ export class Game {
       const { body, slots, dig } = o.player;
       o.send({
         t: 'step',
-        ack: o.ack,
+        ack: o.inputs.ack,
         me: { body, slots, dig },
         others: places.filter((p) => p.name !== o.player.name),
         changes: seen,
@@ -131,7 +106,6 @@ export class Game {
   private apply(o: Online, i: Input, changes: Change[]): void {
     const others = [...this.active.values()].filter((x) => x !== o).map((x) => x.player.body);
     changes.push(...applyInput(this.world, o.player, i, others));
-    o.ack = i.seq;
   }
 
   private sendChunks(o: Online): void {

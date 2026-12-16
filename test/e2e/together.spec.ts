@@ -48,7 +48,12 @@ async function join_(page: Page, name: string, password = 'let me in') {
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Join' }).click();
 }
-const inGame = (p: Page) => p.waitForFunction(() => (window as any).burrow?.me()?.body.grounded);
+/** Chooses Burrow on the game page. */
+const inGame = async (p: Page) => {
+  await p.getByRole('button', { name: 'Play Burrow' }).click();
+  await playing(p);
+};
+const playing = (p: Page) => p.waitForFunction(() => (window as any).burrow?.me()?.body.grounded);
 
 test('two friends see each other, and see each other dig', async ({ browser }) => {
   const steve = await visit(browser);
@@ -119,6 +124,10 @@ test('a second window takes over, and the first one does not fight back', async 
   await expect(first.getByRole('alert')).toContainText('another window');
   await second.waitForTimeout(3000);
   await expect(second.getByRole('status')).toBeHidden();
+  // The old game is still behind the form; its keys must not swallow the letters.
+  await first.getByLabel('Name').fill('');
+  await first.getByLabel('Name').pressSequentially('Adda');
+  await expect(first.getByLabel('Name')).toHaveValue('Adda');
 });
 
 test('works over plain http on the network address, as for friends', async ({ browser }) => {
@@ -168,4 +177,60 @@ test('two login tabs in one browser keep both names', async ({ browser }) => {
   await a.reload();
   await join_(a, 'Steve');
   await inGame(a);
+});
+
+test('the game page: who plays, play, back to the menu, and play again at the same place', async ({ browser }) => {
+  const steve = await visit(browser);
+  const alex = await visit(browser);
+  await join_(steve, 'Steve');
+  await join_(alex, 'Alex');
+  const who = alex.locator('#card-burrow .who');
+  await expect(who).toHaveText('Nobody is playing.');
+  await inGame(steve);
+  await expect(who).toHaveText('Playing: Steve');
+  await steve.keyboard.down('d');
+  await steve.waitForTimeout(800);
+  await steve.keyboard.up('d');
+  await steve.waitForTimeout(400);
+  const x = (await me(steve)).body.x;
+  await steve.getByRole('button', { name: 'Menu' }).click();
+  await expect(who).toHaveText('Nobody is playing.');
+  await expect(steve.locator('canvas')).toHaveCount(0);
+  await inGame(steve);
+  expect((await me(steve)).body.x).toBeCloseTo(x, 1);
+});
+
+test('Space jumps after a visit to the menu, and does not press a button', async ({ browser }) => {
+  const page = await visit(browser);
+  await join_(page, 'Steve');
+  await inGame(page);
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await inGame(page);
+  await page.keyboard.down(' ');
+  await expect.poll(async () => (await me(page)).body.grounded).toBe(false);
+  await page.keyboard.up(' ');
+  await expect(page.locator('#lobby')).toBeHidden();
+});
+
+test('a quiet game page stays connected', async ({ browser }) => {
+  const page = await visit(browser);
+  await join_(page, 'Steve');
+  await expect(page.locator('#lobby')).toBeVisible();
+  for (let n = 0; n < 16; n++) {
+    await page.waitForTimeout(500);
+    await expect(page.getByRole('status')).toBeHidden();
+  }
+});
+
+test('a page from before the arcade is asked to reload', async ({ browser }) => {
+  const page = await visit(browser);
+  const answer = await page.evaluate(
+    () =>
+      new Promise((done) => {
+        const ws = new WebSocket(`ws://${location.host}/ws`);
+        ws.onopen = () => ws.send(JSON.stringify({ t: 'join', v: 1, name: 'Steve', password: 'let me in' }));
+        ws.onmessage = (e) => done(JSON.parse(e.data));
+      }),
+  );
+  expect(answer).toEqual({ t: 'refused', why: 'version' });
 });

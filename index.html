@@ -3,29 +3,29 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Burrow</title>
+    <title>Arcade</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/src/client/style.css" />
   </head>
-  <body>
-    <canvas id="view"></canvas>
+  <body class="out">
+    <div id="game"></div>
+    <button id="menu" tabindex="-1" hidden>Menu</button>
     <form id="join" hidden>
-      <h1>Burrow</h1>
+      <h1>Arcade</h1>
       <label>Name <input name="name" required minlength="3" maxlength="16" autocomplete="username" spellcheck="false" /></label>
       <label>Password <input name="password" type="password" required autocomplete="current-password" /></label>
       <p role="alert"></p>
       <button>Join</button>
       <button type="button" id="reload" hidden>Reload the page</button>
-      <a href="/?solo=42">Try it alone (nothing is saved)</a>
+      <a href="/?solo=42">Try Burrow alone (nothing is saved)</a>
     </form>
+    <main id="lobby" hidden>
+      <h1>Arcade</h1>
+      <p role="alert"></p>
+      <div class="cards"></div>
+      <p class="more">Luanti has its own app. Server: <b>luanti.lab.home</b>, port <b>30000</b>.</p>
+    </main>
     <div id="status" role="status" hidden></div>
-    <div id="players"></div>
-    <div id="help">
-      <b>A D</b> move &nbsp; <b>Space</b> jump &nbsp; <b>left mouse</b> dig &nbsp; <b>right mouse</b> place &nbsp;
-      <b>1-8</b> choose &nbsp; <b>H</b> hide
-    </div>
-    <div id="item"></div>
-    <div id="hotbar"></div>
     <script type="module" src="/src/client/main.ts"></script>
   </body>
 </html>

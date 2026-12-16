@@ -43,8 +43,10 @@ for (const [n, s] of stats.entries()) {
   ws.on('close', () => ending || problems.push(`player ${n} was disconnected`));
   ws.on('message', (d) =>
     setTimeout(() => {
-      const m: ServerMsg = JSON.parse(String(d));
-      if (m.t !== 'step') return;
+      const outer: ServerMsg = JSON.parse(String(d));
+      if (outer.t === 'welcome') ws.send(JSON.stringify({ t: 'open', game: 'burrow' }));
+      if (outer.t !== 'play' || outer.m.t !== 'step') return;
+      const m = outer.m;
       s.steps++;
       s.bytes += String(d).length;
       s.changes += m.changes.length;
@@ -60,7 +62,7 @@ for (const [n, s] of stats.entries()) {
         dig: phase === 1 || phase === 3 ? at : null,
         place: phase === 2 ? ([at[0] + 2, at[1] - 1] as [number, number]) : null,
       };
-      setTimeout(() => ws.readyState === ws.OPEN && ws.send(JSON.stringify({ t: 'input', i })), DELAY / 2);
+      setTimeout(() => ws.readyState === ws.OPEN && ws.send(JSON.stringify({ t: 'play', game: 'burrow', m: { i } })), DELAY / 2);
     }, DELAY / 2),
   );
 }

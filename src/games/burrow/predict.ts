@@ -1,6 +1,6 @@
 import { B } from './blocks.ts';
 import type { Body } from './physics.ts';
-import { fromB64, type ServerMsg } from '../../shared/protocol.ts';
+import { fromB64, type BurrowMsg } from './messages.ts';
 import { applyInput, type Change, type Input, type Player } from './rules.ts';
 import { World } from './world.ts';
 
@@ -31,7 +31,7 @@ export class Predictor {
     this.apply(i);
   }
 
-  server(m: ServerMsg): void {
+  server(m: BurrowMsg): void {
     if (m.t !== 'step' && m.t !== 'chunk') return;
     if (m.t === 'chunk' || m.changes.length || this.guessed.length) this.version++;
 

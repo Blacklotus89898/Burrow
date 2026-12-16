@@ -2,8 +2,10 @@ import { existsSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Game } from '../games/burrow/game.ts';
+import { BurrowRoom } from '../games/burrow/room.ts';
 import { generate } from '../games/burrow/worldgen.ts';
 import { startServer } from './http.ts';
+import { Hub, shouldRestart } from '../shared/hub.ts';
 import { Names } from './names.ts';
 import { readSave, Saver } from '../games/burrow/save.ts';
 
@@ -27,11 +29,12 @@ async function main() {
   const names = await Names.open(dir, old);
   const game = new Game(world, players);
   const saver = new Saver(dir, () => ({ seed, world, players: game.players(), keyOf: (n) => names.find(n)?.keyHash ?? '' }));
+  const hub = new Hub({ burrow: new BurrowRoom(game) });
   const server = await startServer({
     port: Number(env.PORT ?? 8080),
     host: env.BURROW_HOST,
     password: env.BURROW_PASSWORD ?? '',
-    game,
+    hub,
     names,
     staticDir: env.BURROW_STATIC ?? join(fileURLToPath(new URL('.', import.meta.url)), 'client'),
     trustedProxy: env.BURROW_TRUSTED_PROXY,
@@ -41,12 +44,15 @@ async function main() {
   await saver.save(); // shows at once when the disk cannot be written
   console.log(`Burrow listens on port ${server.port}`);
 
+  // After a fault the world may be half changed: the last good save stays.
+  const worldIsGood = () => !hub.broken.has('burrow');
+
   let busy = false;
   const saving = setInterval(async () => {
     if (busy) return;
     busy = true;
     await names.retry();
-    if (game.dirty) {
+    if (game.dirty && worldIsGood()) {
       game.dirty = false;
       if (!(await saver.save())) game.dirty = true;
     }
@@ -55,17 +61,20 @@ async function main() {
 
   const releasing = setInterval(() => releaseNames(names), Number(env.BURROW_RELEASE_MS ?? 5000));
 
+  const restarting = setInterval(() => shouldRestart(hub) && stop(), 1000);
+
   let stopping = false;
   const stop = async () => {
     if (stopping) return;
     stopping = true;
     clearInterval(saving);
     clearInterval(releasing);
+    clearInterval(restarting);
     await server.close();
-    const worldOk = await saver.save();
+    const worldOk = worldIsGood() && (await saver.save());
     const ok = (await names.retry()) && worldOk;
-    console.log(ok ? 'saved, stopped' : 'stopped, but the last save failed');
-    process.exit(ok ? 0 : 1);
+    console.log(ok ? 'saved, stopped' : 'stopped without a save of the last state');
+    process.exit(ok && hub.broken.size === 0 ? 0 : 1);
   };
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);

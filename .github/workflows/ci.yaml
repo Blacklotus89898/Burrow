@@ -35,7 +35,7 @@ jobs:
             -v world:/data -p 8080:8080 -e BURROW_PASSWORD=ci burrow:test
           up() { for i in $(seq 20); do curl -sf localhost:8080/health && return; sleep 1; done; docker logs burrow; exit 1; }
           up
-          curl -sf localhost:8080/ | grep -q '<title>Burrow'
+          curl -sf localhost:8080/ | grep -q '<title>Arcade'
           docker stop burrow
           docker logs burrow 2>&1 | grep 'saved, stopped'
           docker start burrow
