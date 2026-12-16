@@ -12,7 +12,7 @@ Burrow (exists) and a bomber game (new).
 
 - One address, one join password, one name per player for all our own games.
 - A page that shows the games, and who is playing what right now.
-- A bomber game for 2 to 4 friends, playable over a VPN.
+- A bomber game for 4: friends over a VPN, and bots in the empty places.
 - Adding a third game later means adding one folder, not a new service.
 
 ## Not in this version
@@ -20,7 +20,7 @@ Burrow (exists) and a bomber game (new).
 - Starting and stopping servers. Idle games cost almost nothing (Burrow: 27 MB).
 - Luanti and RomM inside the arcade. The page only explains how to join Luanti. RomM is not
   shown, because friends cannot log in there.
-- Bots, ranking lists, chat, phone controls.
+- Ranking lists, chat, phone controls, a choice of bot difficulty.
 
 ## What would make it a failure
 
@@ -68,9 +68,20 @@ After a reconnect, the player returns to the game they were in.
 - Power-ups from broken blocks: one more bomb, longer blast, faster walking.
 - A round takes at most 2 minutes. In the last 30 s the walls close in, so that it always
   ends. First to 3 round wins takes the match.
-- 2 to 4 players in a room. A round starts when everybody in the room is ready. Who comes in
-  during a round watches until the next one. If a room is full, a new one opens.
+- 4 players in a round, one in each corner. A round starts when every person in the room is
+  ready. Bots fill the empty places (the owner's wish), so one person can play too.
+- The room has a switch "Fill with bots", on by default. When it is off, a round needs at
+  least 2 people.
+- Who comes in during a round watches, and takes a bot's place in the next one. If 4 people
+  are in a room, a new room opens for the fifth.
 - Who loses the connection during a round has 5 s to come back, standing still.
+
+**Bots:** they run on the server and follow the same rules as people: same speed, same bombs,
+no hidden knowledge of what is inside a block. They leave cells that a bomb will hit, break
+blocks, take power-ups, and place bombs near players only when they have a way out. They
+react after about 0.3 s and sometimes choose badly, so that they can be beaten. They have
+names that players cannot take, and do not count for the limit of 8 people. A room with only
+bots closes.
 
 **Delay:** the server decides everything. Your own walking shows at once, as in Burrow. Your
 bomb shows at once too, and the 2.5 s fuse hides the delay. An explosion hits where the
@@ -95,11 +106,13 @@ Before step 3 goes live, Burrow's own restart test and VPN test must be done.
 - A forced fault in a bomber room leaves a Burrow player connected.
 - Bomber rules as unit tests: chain explosions, two players out at the same time (a draw),
   closing walls, leaving in the middle of a round.
+- 200 rounds with 4 bots run to the end by themselves. In most of them, no bot knocks itself
+  out in the first 20 s.
 - 8 simulated players in both games with 150 ms delay for 60 s, with the limits of today's
   load test.
 
 ## My calls, easy to change
 
 - Working names "Arcade" and "Short Fuse".
-- All the numbers in the bomber game.
+- All the numbers in the bomber game, and how strong the bots are.
 - The repository keeps the name Burrow.
