@@ -3,9 +3,15 @@ import { soundById } from './sounds.ts';
 
 export const SLOTS = 8;
 const MAX_CODE = 200;
-const CODE_TAG = 'bb1';
+const CODE_TAG = 'bb2';
+const OLD_TAG = 'bb1';
 
-export type Slot = { sound: string | null; on: boolean; mute: boolean; solo: boolean };
+export type Mode = 'loop' | 'hit' | 'gate';
+export const MODES: readonly Mode[] = ['loop', 'hit', 'gate'];
+/** Where the 8 characters stand on a new stage: back row, then front row. */
+const HOME = [[15, 30], [38, 30], [62, 30], [85, 30], [15, 80], [38, 80], [62, 80], [85, 80]];
+
+export type Slot = { sound: string | null; on: boolean; mute: boolean; solo: boolean; mode: Mode; x: number; y: number };
 export type Stage = { bpm: number; playing: boolean; slots: Slot[] };
 
 export type StageMsg =
@@ -15,16 +21,20 @@ export type StageMsg =
   | { t: 'solo'; slot: number }
   | { t: 'playing'; on: boolean }
   | { t: 'tempo'; bpm: number }
+  | { t: 'mode'; slot: number; mode: Mode }
+  | { t: 'move'; slot: number; x: number; y: number }
   | { t: 'load'; code: string };
 
-const emptySlot = (): Slot => ({ sound: null, on: true, mute: false, solo: false });
+const emptySlot = (i: number): Slot => ({ sound: null, on: true, mute: false, solo: false, mode: 'loop', x: HOME[i][0], y: HOME[i][1] });
 
 export function newStage(): Stage {
-  return { bpm: TEMPO.start, playing: true, slots: Array.from({ length: SLOTS }, emptySlot) };
+  return { bpm: TEMPO.start, playing: true, slots: Array.from({ length: SLOTS }, (_, i) => emptySlot(i)) };
 }
 
 const isSlot = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) < SLOTS;
 const isTempo = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= TEMPO.min && (n as number) <= TEMPO.max;
+const isPlace = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 100;
+const isMode = (m: unknown): m is Mode => MODES.includes(m as Mode);
 const isSound = (id: unknown): id is string => typeof id === 'string' && soundById(id) !== undefined;
 
 /** Changes the stage by one message from a page. false = not a valid message; nothing changed. */
@@ -48,6 +58,15 @@ export function apply(s: Stage, m: unknown): boolean {
       if (msg.t === 'solo') slot.solo = !slot.solo;
       return true;
     }
+    case 'mode':
+      if (!isSlot(msg.slot) || !isMode(msg.mode)) return false;
+      s.slots[msg.slot].mode = msg.mode;
+      return true;
+    case 'move':
+      if (!isSlot(msg.slot) || !isPlace(msg.x) || !isPlace(msg.y)) return false;
+      s.slots[msg.slot].x = msg.x;
+      s.slots[msg.slot].y = msg.y;
+      return true;
     case 'playing':
       if (typeof msg.on !== 'boolean') return false;
       s.playing = msg.on;
@@ -67,37 +86,50 @@ export function apply(s: Stage, m: unknown): boolean {
   }
 }
 
-/** Plays at the next bar: has a sound, is on, not muted, and soloed if anything is. */
-export function audible(s: Stage, slot: number): boolean {
+/** Can be heard: has a sound, is on, not muted, and soloed if anything is. */
+export function playable(s: Stage, slot: number): boolean {
   const x = s.slots[slot];
   if (!x?.sound || !x.on || x.mute) return false;
   return !s.slots.some((o) => o.solo) || x.solo;
 }
 
-/** A short text for the whole stage, e.g. `bb1-100-p-b1-_-v4m-...`. */
+/** Loops by itself at the next bar. */
+export function audible(s: Stage, slot: number): boolean {
+  return playable(s, slot) && s.slots[slot].mode === 'loop';
+}
+
+const MODE_LETTER: Record<Mode, string> = { loop: '', hit: 'h', gate: 'g' };
+
+/** A short text for the whole stage, e.g. `bb2-100-p-b1@15.30-_@38.30-v4mh@62.30-...`. */
 export function encode(s: Stage): string {
-  const slots = s.slots.map((x) => (x.sound ?? '_') + (x.on ? '' : 'o') + (x.mute ? 'm' : '') + (x.solo ? 's' : ''));
+  const slots = s.slots.map((x) => (x.sound ?? '_') + (x.on ? '' : 'o') + (x.mute ? 'm' : '') + (x.solo ? 's' : '') + MODE_LETTER[x.mode] + `@${x.x}.${x.y}`);
   return [CODE_TAG, s.bpm, s.playing ? 'p' : 'x', ...slots].join('-');
 }
 
 const SLOT_CODE = /^(_|[a-z][0-9])(o?)(m?)(s?)$/;
+const SLOT_CODE_2 = /^(_|[a-z][0-9])(o?)(m?)(s?)([hg]?)@([0-9]{1,3})\.([0-9]{1,3})$/;
 
 /** null for anything that is not a code made by encode. */
 export function decode(code: string): Stage | null {
   if (code.length > MAX_CODE) return null;
   const parts = code.trim().split('-');
-  if (parts.length !== 3 + SLOTS || parts[0] !== CODE_TAG) return null;
+  const old = parts[0] === OLD_TAG;
+  if (parts.length !== 3 + SLOTS || (parts[0] !== CODE_TAG && !old)) return null;
   const bpm = Number(parts[1]);
   if (!/^[0-9]+$/.test(parts[1]) || !isTempo(bpm) || (parts[2] !== 'p' && parts[2] !== 'x')) return null;
   const slots: Slot[] = [];
   const seen = new Set<string>();
-  for (const p of parts.slice(3)) {
-    const m = SLOT_CODE.exec(p);
+  for (const [i, p] of parts.slice(3).entries()) {
+    const m = (old ? SLOT_CODE : SLOT_CODE_2).exec(p);
     if (!m) return null;
+    const mode: Mode = m[5] === 'h' ? 'hit' : m[5] === 'g' ? 'gate' : 'loop';
+    const x = old ? HOME[i][0] : Number(m[6]);
+    const y = old ? HOME[i][1] : Number(m[7]);
+    if (!isPlace(x) || !isPlace(y)) return null;
     const sound = m[1] === '_' ? null : m[1];
     if (sound !== null && (!isSound(sound) || seen.has(sound))) return null;
     if (sound) seen.add(sound);
-    slots.push({ sound, on: !m[2], mute: !!m[3], solo: !!m[4] });
+    slots.push({ sound, on: !m[2], mute: !!m[3], solo: !!m[4], mode, x, y });
   }
   return { bpm, playing: parts[2] === 'p', slots };
 }

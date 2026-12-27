@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { apply, audible, decode, encode, newStage } from '../src/games/backbeat/stage.ts';
+import { apply, audible, decode, encode, newStage, playable } from '../src/games/backbeat/stage.ts';
 
 test('put, move and empty', () => {
   const s = newStage();
@@ -83,4 +83,48 @@ test('load replaces the stage', () => {
   const b = newStage();
   expect(apply(b, { t: 'load', code: encode(a) })).toBe(true);
   expect(b).toEqual(a);
+});
+
+test('mode and move', () => {
+  const s = newStage();
+  expect(apply(s, { t: 'mode', slot: 1, mode: 'gate' })).toBe(true);
+  expect(apply(s, { t: 'move', slot: 1, x: 0, y: 100 })).toBe(true);
+  expect(s.slots[1]).toMatchObject({ mode: 'gate', x: 0, y: 100 });
+  apply(s, { t: 'put', slot: 1, sound: 'v1' });
+  expect(s.slots[1]).toMatchObject({ mode: 'gate', x: 0, y: 100, sound: 'v1' });
+});
+
+test.each([
+  { t: 'mode', slot: 0, mode: 'drone' },
+  { t: 'move', slot: 0, x: 101, y: 0 },
+  { t: 'move', slot: 0, x: 5, y: -1 },
+  { t: 'move', slot: 0, x: 5.5, y: 1 },
+])('refuses %j', (m) => {
+  const s = newStage();
+  expect(apply(s, m)).toBe(false);
+  expect(s).toEqual(newStage());
+});
+
+test('only loop characters are audible by themselves', () => {
+  const s = newStage();
+  apply(s, { t: 'put', slot: 0, sound: 'b1' });
+  apply(s, { t: 'mode', slot: 0, mode: 'hit' });
+  expect([playable(s, 0), audible(s, 0)]).toEqual([true, false]);
+});
+
+test('bb2 round-trips a full stage; bb1 codes still load', () => {
+  const s = newStage();
+  ['b1', 'b2', 'l1', 'c1', 'v1', 'v2', 'c5', 'l5'].forEach((id, i) => {
+    apply(s, { t: 'put', slot: i, sound: id });
+    apply(s, { t: 'mode', slot: i, mode: 'gate' });
+    apply(s, { t: 'move', slot: i, x: 100, y: 100 });
+    apply(s, { t: 'mute', slot: i });
+    apply(s, { t: 'solo', slot: i });
+    apply(s, { t: 'toggle', slot: i });
+  });
+  apply(s, { t: 'tempo', bpm: 140 });
+  expect(encode(s).startsWith('bb2-')).toBe(true);
+  expect(decode(encode(s))).toEqual(s);
+  const old = decode('bb1-120-p-v3-_-_-_-_-_-_-_')!;
+  expect(old.slots[0]).toMatchObject({ sound: 'v3', mode: 'loop', x: 15, y: 30 });
 });
