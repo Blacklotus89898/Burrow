@@ -509,6 +509,70 @@ body.out #game {
   display: grid;
   align-content: start;
   gap: 8px;
+  min-height: 0;
+  overflow-y: auto; /* a round adds rows: scroll, never under the tray */
+}
+.bb-round {
+  display: grid;
+  gap: 6px;
+}
+.bb-round:has(.bb-round-state:empty):has(.bb-round-start[hidden]) {
+  display: none;
+}
+.bb-round-state {
+  margin: 0;
+  font-weight: 600;
+}
+.bb-round-state:empty {
+  display: none;
+}
+.bb-round-state.big {
+  font-size: 22px;
+  color: #f2c14e;
+}
+.bb-round-start,
+.bb-votes > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+}
+.bb-votes {
+  display: grid;
+  gap: 6px;
+}
+.bb-side .bb-vote.chosen {
+  border-color: #f2c14e;
+}
+.bb-results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+.bb-results:empty {
+  display: none;
+}
+.bb-results .won b {
+  color: #f2c14e;
+}
+.bb-results code {
+  display: block;
+  font-size: 11px;
+  opacity: 0.7;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.bb-side select {
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid #ffffff22;
+  border-radius: 8px;
+  background: #1d1b33;
+  color: inherit;
+}
+.backbeat[data-round='build'] .bb-stage {
+  outline: 2px dashed #f2c14e66;
 }
 .bb-side label {
   display: grid;

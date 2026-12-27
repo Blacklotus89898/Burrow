@@ -6,9 +6,14 @@ import { audible, playable, type Stage } from './stage.ts';
 export type StageAt = Stage | ((t: number) => Stage);
 const stageAt = (s: StageAt, t: number): Stage => (typeof s === 'function' ? s(t) : s);
 
-/** During Listen, the mix whose MIX_BARS bars contain t; null before or after. */
+/**
+ * During Listen, the mix whose MIX_BARS bars contain the bar starting at t; null before or after.
+ * t is a bar start, but the page maps the two clocks at different moments, so it may be a few ms
+ * off the line: it counts as the bar it is nearest to.
+ */
 export function listenStage(mixes: Stage[], from: number, c: Clock, t: number): Stage | null {
-  const i = Math.floor((t - from) / (MIX_BARS * barLength(c.bpm)) + 1e-6);
+  const bar = barLength(c.bpm);
+  const i = Math.floor((t - from + bar / 2) / (MIX_BARS * bar));
   return i >= 0 && i < mixes.length ? mixes[i] : null;
 }
 

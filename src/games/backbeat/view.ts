@@ -1,8 +1,10 @@
 import type { OpenView } from '../view.ts';
 import { Player } from './audio.ts';
-import { barAt, barLength, BEATS, type Clock, LOOP_BARS, TEMPO } from './beat.ts';
+import { barAt, barLength, barStart, BEATS, type Clock, LOOP_BARS, nextBar, TEMPO } from './beat.ts';
 import { type Claims, slotOf } from './online.ts';
-import type { BackbeatMsg } from './room.ts';
+import { listenStage } from './plan.ts';
+import type { BackbeatMsg, RoundMsg } from './room.ts';
+import { MIX_BARS } from './round.ts';
 import { ROLES, type Role, SOUNDS, soundById } from './sounds.ts';
 import { audible, decode, encode, MODES, newStage, SLOTS, type Stage, type StageMsg } from './stage.ts';
 import { renderAll, renderHits } from './synth.ts';
@@ -42,6 +44,17 @@ const PAGE = `
       <button type="button" class="bb-letgo" hidden title="Free this character for somebody else">Let go</button>
       <button type="button" class="bb-visuals" hidden title="Bashboard in a second window, moving with the jam">Visuals</button>
       <button type="button" class="bb-mixbash" hidden aria-pressed="false" title="Bashboard's poster behind the stage, moving with the jam">Mix &amp; Bash</button>
+      <div class="bb-round">
+        <p class="bb-round-state" aria-live="polite"></p>
+        <div class="bb-round-start">
+          <select class="bb-minutes" aria-label="Round length"><option value="2">2 min</option><option value="3" selected>3 min</option><option value="5">5 min</option></select>
+          <button type="button" class="bb-go" title="Everyone builds a mix alone, then all listen and vote">Start a round</button>
+        </div>
+        <div class="bb-votes"></div>
+        <ol class="bb-results"></ol>
+        <button type="button" class="bb-cancel" hidden>Cancel</button>
+        <button type="button" class="bb-band" hidden>Back to the band</button>
+      </div>
       <p class="bb-say" role="status"></p>
       <p class="bb-keys"><b>1-8</b> pick &nbsp; <b>Q-I</b> play &nbsp; <b>Tab</b> mode &nbsp; <b>M</b> mute &nbsp; <b>S</b> solo &nbsp; <b>Space</b> stop/start</p>
     </div>
@@ -79,7 +92,16 @@ export const openBackbeat: OpenView = (root, me) => {
   let playFrom = -Infinity; // server time from which stage.playing holds
   let samples: Sample[] = [];
   let off = 0;
-  const mine = (slot: number) => !online || claims[slot] === null || claims[slot] === me;
+  // A compare round: while building, the controls act on this player's private stage; the band waits.
+  type OnRound = Exclude<RoundMsg, { phase: null }>;
+  let band: Stage = stage; // the shared band
+  let round: OnRound | null = null;
+  let mixStages: Stage[] = [];
+  let replay: { stage: Stage; from: number } | null = null; // Play again, on this page only (audio time)
+  const silent = newStage();
+  const building = () => round?.phase === 'build';
+  const current = () => (building() && round!.mine ? round!.mine : band);
+  const mine = (slot: number) => !online || building() || claims[slot] === null || claims[slot] === me;
 
   const chars = Array.from({ length: SLOTS }, (_, i) => {
     const b = document.createElement('button');
@@ -111,9 +133,10 @@ export const openBackbeat: OpenView = (root, me) => {
   const mySolo = new Set<number>();
   const withMySolo = (s: Stage): Stage => ({ ...s, slots: s.slots.map((x, i) => ({ ...x, solo: mySolo.has(i) })) });
   const act = (m: StageMsg) => {
-    if (online && m.t === 'solo') {
+    if (online && m.t === 'solo' && !building()) {
       if (!mySolo.delete(m.slot)) mySolo.add(m.slot);
-      stage = withMySolo(stage);
+      band = withMySolo(band);
+      stage = current();
       return draw();
     }
     const slot = slotOf(m);
@@ -152,7 +175,7 @@ export const openBackbeat: OpenView = (root, me) => {
       b.querySelector('.bb-name')!.textContent = sound?.name ?? 'empty';
       b.setAttribute('aria-label', `Character ${i + 1}: ${sound?.name ?? 'empty'}`);
       b.querySelector('.bb-mode')!.textContent = slot.mode === 'loop' ? '' : slot.mode === 'hit' ? 'H' : 'G';
-      const owner = online ? claims[i] : null;
+      const owner = online && !round ? claims[i] : null;
       b.querySelector('.bb-owner')!.textContent = owner === null ? '' : owner === me ? 'you' : owner;
       b.classList.toggle('theirs', !mine(i));
       if (dragging?.slot !== i) {
@@ -163,7 +186,8 @@ export const openBackbeat: OpenView = (root, me) => {
     for (const b of root.querySelectorAll<HTMLButtonElement>('[data-mode]')) b.classList.toggle('chosen', stage.slots[selected].mode === b.dataset.mode);
     for (const b of root.querySelectorAll<HTMLButtonElement>('[data-sound]')) b.classList.toggle('used', stage.slots.some((s) => s.sound === b.dataset.sound));
     $('[data-act="playing"]').textContent = stage.playing ? 'Stop' : 'Start';
-    $('.bb-letgo').hidden = !online || claims[selected] !== me;
+    $('.bb-letgo').hidden = !online || !!round || claims[selected] !== me;
+    drawRound();
     const tempo = $<HTMLInputElement>('.bb-tempo');
     if (document.activeElement !== tempo) tempo.value = String(stage.bpm);
     const code = $<HTMLInputElement>('.bb-code');
@@ -179,6 +203,86 @@ export const openBackbeat: OpenView = (root, me) => {
     const bar = ((barAt(c, ctx.currentTime) % LOOP_BARS) + LOOP_BARS) % LOOP_BARS;
     const beat = Math.floor((pos - Math.floor(pos)) * BEATS);
     $('.bb-bar').textContent = `bar ${bar + 1} of ${LOOP_BARS}  ` + Array.from({ length: BEATS }, (_, i) => (i === beat ? '●' : '○')).join('');
+    showRoundState();
+    // After Build, the stage shows what plays this bar: a mix, or nothing.
+    if (round && round.phase !== 'build') {
+      const shown = playStage(barStart(c, barAt(c, ctx.currentTime)));
+      if (shown !== stage) {
+        stage = shown;
+        draw();
+      }
+    }
+  }
+
+  /** What each bar plays: the band, or during a round your mix, the mix being listened to, or silence. */
+  function playStage(t?: number): Stage {
+    if (t === undefined || !round) return stage;
+    if (round.phase === 'build') return round.mine ?? silent;
+    const bpm = roomClock?.bpm ?? band.bpm;
+    if (replay) {
+      const s = listenStage([replay.stage], replay.from, { start: 0, bpm }, t);
+      if (s) return s;
+    }
+    if (ctx && round.listenFrom !== undefined) return listenStage(mixStages, toAudio(round.listenFrom), { start: 0, bpm }, t) ?? silent;
+    return silent;
+  }
+
+  const mmss = (s: number) => {
+    const n = Math.max(0, Math.ceil(s));
+    return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+  };
+  /** The round's line: time left, or which mix plays. */
+  function showRoundState(): void {
+    const el = $('.bb-round-state');
+    const now = performance.now() / 1000 + off; // server time
+    let text = '';
+    if (round?.phase === 'build') text = `Building: ${mmss(round.ends - now)} left`;
+    else if (round?.phase === 'listen') {
+      const i = Math.floor((now - round.listenFrom!) / (MIX_BARS * barLength(roomClock?.bpm ?? band.bpm)));
+      text = i < 0 ? 'Listening soon' : `Listening: Mix ${Math.min(i + 1, mixStages.length)} of ${mixStages.length}`;
+    } else if (round?.phase === 'vote') text = `Vote: ${mmss(round.ends - now)} left`;
+    else if (round?.phase === 'results') text = round.results!.length < 2 ? 'Results: not enough mixes to vote' : 'Results';
+    if (el.textContent !== text) el.textContent = text;
+    el.classList.toggle('big', (round?.phase === 'build' || round?.phase === 'vote') && round.ends - now <= 10);
+  }
+
+  /** Shows and hides the round's controls (cheap: called on every draw). */
+  function drawRound(): void {
+    $('.bb-round-start').hidden = !online || !!round;
+    $('.bb-cancel').hidden = !(round?.phase === 'build' && round.starter === me);
+    $('.bb-band').hidden = round?.phase !== 'results';
+    $('.backbeat').dataset.round = round?.phase ?? '';
+    for (const q of ['.bb-tempo', '.bb-load', '[data-act="playing"]']) $<HTMLInputElement>(q).disabled = !!round;
+  }
+
+  /** Builds the vote buttons and the results, once per round message (never during a click). */
+  function renderRound(): void {
+    const votes = $('.bb-votes');
+    votes.replaceChildren();
+    if (round?.phase === 'vote')
+      mixStages.forEach((_, i) => {
+        const row = document.createElement('div');
+        row.innerHTML = `<button type="button" class="bb-vote"></button><button type="button" class="bb-again">Play again</button>`;
+        const b = row.querySelector<HTMLButtonElement>('.bb-vote')!;
+        b.textContent = i === round!.own ? `Mix ${i + 1} (yours)` : `Vote for Mix ${i + 1}`;
+        b.dataset.mix = String(i);
+        b.disabled = i === round!.own || round!.voted !== null;
+        b.classList.toggle('chosen', round!.voted === i);
+        row.querySelector<HTMLButtonElement>('.bb-again')!.dataset.mix = String(i);
+        votes.append(row);
+      });
+    const list = $('.bb-results');
+    list.replaceChildren();
+    for (const r of round?.phase === 'results' ? round.results! : []) {
+      const li = document.createElement('li');
+      li.innerHTML = `<b></b> <span></span> <code></code>`;
+      li.querySelector('b')!.textContent = r.name === me ? `${r.name} (you)` : r.name;
+      li.querySelector('span')!.textContent = `${r.votes} vote${r.votes === 1 ? '' : 's'}${r.won ? ', won' : ''}`;
+      li.querySelector('code')!.textContent = r.code;
+      li.classList.toggle('won', r.won);
+      list.append(li);
+    }
+    showRoundState();
   }
 
   let begun = false;
@@ -197,7 +301,7 @@ export const openBackbeat: OpenView = (root, me) => {
       const [buffers, hits] = await Promise.all([renderAll(bpm, c.sampleRate), renderHits(c.sampleRate)]);
       if (ended.signal.aborted) return;
       player = new Player(c, buffers, hits, bpm);
-      player.run(() => stage);
+      player.run(playStage);
       follow();
       cover.hidden = true;
       showBar();
@@ -345,6 +449,22 @@ export const openBackbeat: OpenView = (root, me) => {
     on,
   );
   $('.bb-letgo').addEventListener('click', () => send?.({ t: 'letgo', slot: selected }), on);
+  $('.bb-go').addEventListener('click', () => send?.({ t: 'round', minutes: Number($<HTMLSelectElement>('.bb-minutes').value) }), on);
+  $('.bb-cancel').addEventListener('click', () => send?.({ t: 'cancel' }), on);
+  $('.bb-band').addEventListener('click', () => send?.({ t: 'band' }), on);
+  $('.bb-votes').addEventListener(
+    'click',
+    (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+      if (!b || b.dataset.mix === undefined) return;
+      const i = Number(b.dataset.mix);
+      if (b.classList.contains('bb-vote')) return void send?.({ t: 'vote', mix: i });
+      const c = player?.now();
+      if (!c || !ctx || !mixStages[i]) return;
+      replay = { stage: mixStages[i], from: barStart(c, nextBar(c, ctx.currentTime + 0.15)) }; // from the next bar
+    },
+    on,
+  );
   $('.bb-load').addEventListener(
     'click',
     () => {
@@ -493,6 +613,8 @@ export const openBackbeat: OpenView = (root, me) => {
   if (new URLSearchParams(location.search).has('debug'))
     (window as any).backbeat = {
       stage: () => stage,
+      band: () => band,
+      round: () => round,
       booked: () => player?.booked() ?? [],
       stops: () => player?.stops() ?? [],
       time: () => ctx?.currentTime ?? 0,
@@ -524,12 +646,29 @@ export const openBackbeat: OpenView = (root, me) => {
         if (player && ctx && samples.length) player.remotePress(m.slot, m.down, toAudio(m.at));
         return;
       }
+      if (m.t === 'round') {
+        const was = round?.phase ?? null;
+        round = m.phase === null ? null : m;
+        if (m.phase === null && m.why) say(m.why);
+        if (round && !was && round.starter !== me) say(`${round.starter} started a round.`);
+        mixStages = round?.mixes?.map((c) => decode(c) ?? newStage()) ?? [];
+        if (!round || round.phase !== 'vote') replay = null;
+        if (was !== (round?.phase ?? null)) {
+          player?.releaseAll(); // nothing held carries over to another stage
+          down.clear();
+        }
+        stage = current();
+        renderRound();
+        draw();
+        return;
+      }
       if (m.t !== 'stage') return; // tick: only says the connection is alive
       // A character that changes mode or sound while held is let go, so nothing keeps playing.
       m.stage.slots.forEach((x, i) => {
-        if (x.mode !== stage.slots[i].mode || x.sound !== stage.slots[i].sound) player?.press(i, false);
+        if (x.mode !== band.slots[i].mode || x.sound !== band.slots[i].sound) player?.press(i, false);
       });
-      stage = online ? withMySolo(m.stage) : m.stage;
+      band = online ? withMySolo(m.stage) : m.stage;
+      stage = current();
       claims = m.claims;
       roomClock = m.clock;
       roomOld = m.oldClock;

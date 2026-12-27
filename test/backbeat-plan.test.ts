@@ -257,10 +257,18 @@ describe('the stage of each bar', () => {
 
   test('listenStage: each mix for MIX_BARS bars from the start of Listen, nothing before or after', () => {
     const [a, b] = two();
-    expect(listenStage([a, b], 10, c, 9.9)).toBeNull();
+    expect(listenStage([a, b], 10, c, 8)).toBeNull();
     expect(listenStage([a, b], 10, c, 10)).toBe(a);
-    expect(listenStage([a, b], 10, c, 17.9)).toBe(a); // 4 bars of 2 s
+    expect(listenStage([a, b], 10, c, 16)).toBe(a); // 4 bars of 2 s
     expect(listenStage([a, b], 10, c, 18)).toBe(b);
     expect(listenStage([a, b], 10, c, 26)).toBeNull();
+  });
+
+  test('listenStage: a bar start a few ms off its line still gets its own mix (two clocks mapped at different moments)', () => {
+    const [a, b] = two();
+    expect(listenStage([a, b], 10, c, 9.997)).toBe(a);
+    expect(listenStage([a, b], 10, c, 17.998)).toBe(b);
+    expect(listenStage([a, b], 10, c, 18.003)).toBe(b);
+    expect(listenStage([a, b], 10, c, 25.998)).toBeNull();
   });
 });
