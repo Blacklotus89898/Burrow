@@ -107,7 +107,15 @@ export const openBackbeat: OpenView = (root, me) => {
   }
 
   const say = (text: string) => ($('.bb-say').textContent = text);
+  /** Online, Solo is this page's own: which characters it soloes, over the shared stage. */
+  const mySolo = new Set<number>();
+  const withMySolo = (s: Stage): Stage => ({ ...s, slots: s.slots.map((x, i) => ({ ...x, solo: mySolo.has(i) })) });
   const act = (m: StageMsg) => {
+    if (online && m.t === 'solo') {
+      if (!mySolo.delete(m.slot)) mySolo.add(m.slot);
+      stage = withMySolo(stage);
+      return draw();
+    }
     const slot = slotOf(m);
     if (slot !== null && !mine(slot)) return say(`That one is ${claims[slot]}'s.`);
     send?.(m);
@@ -521,7 +529,7 @@ export const openBackbeat: OpenView = (root, me) => {
       m.stage.slots.forEach((x, i) => {
         if (x.mode !== stage.slots[i].mode || x.sound !== stage.slots[i].sound) player?.press(i, false);
       });
-      stage = m.stage;
+      stage = online ? withMySolo(m.stage) : m.stage;
       claims = m.claims;
       roomClock = m.clock;
       roomOld = m.oldClock;
