@@ -95,3 +95,35 @@ test('back within 30 s after a reload: the same stage, and the characters are st
   expect((await bb(ana, 'stage')).slots[1].sound).toBe('v1');
   await expect(ana.locator('[data-slot="1"] .bb-owner')).toHaveText('you');
 });
+
+test("Solo is your own: it silences the others on your page only, and works on a friend's character", async ({ browser }) => {
+  const ana = await visit(browser);
+  const bob = await visit(browser);
+  await inBackbeat(ana, 'Ana');
+  await inBackbeat(bob, 'Bob');
+  await bob.keyboard.press('1');
+  await bob.locator('[data-sound="b1"]').click();
+  await bob.keyboard.press('2');
+  await bob.locator('[data-sound="v1"]').click();
+  await expect.poll(async () => (await bb(ana, 'stage')).slots[1].sound).toBe('v1');
+  await ana.keyboard.press('2');
+  await ana.keyboard.press('s'); // Bob's character
+  await expect(ana.locator('[data-slot="1"]')).toHaveClass(/solo/);
+  expect((await bb(ana, 'stage')).slots[1].solo).toBe(true);
+  await bob.waitForTimeout(500);
+  expect((await bb(bob, 'stage')).slots.some((x: { solo: boolean }) => x.solo)).toBe(false);
+  await expect(bob.locator('[data-slot="1"]')).not.toHaveClass(/solo/);
+  await bob.keyboard.press('1');
+  await bob.locator('[data-sound="b2"]').click(); // a change by Bob keeps Ana's solo
+  await expect.poll(async () => (await bb(ana, 'stage')).slots[0].sound).toBe('b2');
+  expect((await bb(ana, 'stage')).slots[1].solo).toBe(true);
+});
+
+test('a quiet stage stays connected, such as while watching Mix & Bash', async ({ browser }) => {
+  const ana = await visit(browser);
+  let sockets = 0;
+  ana.on('websocket', () => sockets++);
+  await inBackbeat(ana, 'Ana');
+  await ana.waitForTimeout(12000); // the page counts 5 s of silence as a lost connection
+  expect(sockets).toBe(1);
+});

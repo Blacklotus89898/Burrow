@@ -68,7 +68,8 @@ in one game.
 
 **Together:** the arcade's Backbeat is one shared band. Touch a character (sound, place, mode,
 press) and it is yours: it shows your name to the others and only you can change it; **Let go**
-gives it back. Free characters keep looping. Tempo, play/stop and loading a save code are open to
+gives it back. Free characters keep looping. **Solo** is your own: it changes only what your page plays, and works on
+anyone's character. Tempo, play/stop and loading a save code are open to
 everyone, and a line says who did it; a code fills only free characters and your own. Tempo and
 play changes start on the next bar for everyone. A lost connection keeps its characters 30 s, so a
 reload gets them back. Each page measures its distance to the server's clock (5 pings at the
