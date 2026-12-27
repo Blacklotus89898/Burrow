@@ -68,11 +68,11 @@ test('a press goes to everyone with a beat at least MARGIN ahead, and claims the
 
 test('more than 20 presses a second are dropped, without closing the connection', () => {
   const { time, room, got } = setup();
-  for (let i = 0; i < 30; i++) expect(room.input('A', { t: 'press', slot: 1, down: i % 2 === 0 })).toBe(true);
-  expect(got.B.filter((m) => m.t === 'press')).toHaveLength(20);
+  for (let i = 0; i < 60; i++) expect(room.input('A', { t: 'press', slot: 1, down: i % 2 === 0 })).toBe(true);
+  expect(got.B.filter((m) => m.t === 'press')).toHaveLength(40); // 20 downs and their releases
   time.now += 1.01;
   room.input('A', { t: 'press', slot: 1, down: true });
-  expect(got.B.filter((m) => m.t === 'press')).toHaveLength(21);
+  expect(got.B.filter((m) => m.t === 'press')).toHaveLength(41);
 });
 
 test('a new tempo starts for everyone on a bar line TEMPO_MARGIN ahead', () => {
@@ -161,4 +161,47 @@ test('a quiet stage still says something every second, so pages know they are co
   }
   expect(ticks()).toBeGreaterThanOrEqual(2);
   expect(ticks()).toBeLessThanOrEqual(3);
+});
+
+const pressesOf = (got: any[], slot: number) => got.filter((m) => m.t === 'press' && m.slot === slot);
+
+test('a release is never dropped by the limit, so nothing stays held on the others', () => {
+  const { time, room, got } = setup();
+  expect(room.input('A', { t: 'press', slot: 2, down: false })).toBe(true); // a release of nothing held: dropped
+  expect(pressesOf(got.B, 2)).toEqual([]);
+  for (let i = 0; i < 9; i++) {
+    room.input('A', { t: 'press', slot: 0, down: true });
+    room.input('A', { t: 'press', slot: 0, down: false });
+    time.now += 0.01;
+  }
+  room.input('A', { t: 'press', slot: 5, down: true });
+  room.input('A', { t: 'press', slot: 1, down: true }); // the 20th message in a second
+  room.input('A', { t: 'press', slot: 1, down: false });
+  expect(pressesOf(got.B, 1).map((m) => m.down)).toEqual([true, false]);
+});
+
+test('leaving or losing the connection while holding releases for everyone', () => {
+  for (const lost of [true, false]) {
+    const { room, got } = setup();
+    room.input('A', { t: 'press', slot: 3, down: true });
+    room.leave('A', lost);
+    expect(pressesOf(got.B, 3).at(-1)).toMatchObject({ down: false });
+  }
+});
+
+test('let go of a held character releases it', () => {
+  const { room, got } = setup();
+  room.input('A', { t: 'press', slot: 3, down: true });
+  room.input('A', { t: 'letgo', slot: 3 });
+  expect(pressesOf(got.B, 3).at(-1)).toMatchObject({ down: false });
+});
+
+test('start and stop land on a bar line at least MARGIN ahead, for everyone', () => {
+  const { time, room, last } = setup();
+  time.now = 102.3; // bars of 2.4 s from 100: the next bar line is 102.4, less than MARGIN away
+  room.input('B', { t: 'playing', on: false });
+  for (const n of ['A', 'B'] as const) {
+    expect(last(n).stage.playing).toBe(false);
+    expect(last(n).playFrom).toBeCloseTo(104.8);
+  }
 });

@@ -9,10 +9,11 @@ export const TEMPO_MARGIN = 1;
 /** Who holds each character; null = free. */
 export type Claims = (string | null)[];
 /** The shared stage: what everyone plays, on one clock in server seconds. */
-export type Online = { stage: Stage; clock: Clock; claims: Claims; oldClock: Clock | null };
+/** playFrom: server time from which stage.playing holds (before it, the opposite). */
+export type Online = { stage: Stage; clock: Clock; claims: Claims; oldClock: Clock | null; playFrom: number };
 
 export function newOnline(now: number): Online {
-  return { stage: newStage(), clock: { start: now, bpm: TEMPO.start }, claims: Array(SLOTS).fill(null), oldClock: null };
+  return { stage: newStage(), clock: { start: now, bpm: TEMPO.start }, claims: Array(SLOTS).fill(null), oldClock: null, playFrom: now };
 }
 
 const SLOT_MSGS = new Set(['put', 'toggle', 'mute', 'solo', 'mode', 'move']);
@@ -73,4 +74,10 @@ export function pressAt(old: Clock | null, cur: Clock, now: number): number {
 /** The clock for a new tempo: it starts on a bar line of the old one, TEMPO_MARGIN ahead. */
 export function retime(c: Clock, bpm: number, now: number): Clock {
   return { start: barStart(c, nextBar(c, now + TEMPO_MARGIN)), bpm };
+}
+
+/** Start or stop lands on the first bar line at least MARGIN ahead, on the tempo playing then. */
+export function playAt(old: Clock | null, cur: Clock, now: number): number {
+  const c = clockAt(old, cur, now + MARGIN);
+  return barStart(c, nextBar(c, now + MARGIN));
 }

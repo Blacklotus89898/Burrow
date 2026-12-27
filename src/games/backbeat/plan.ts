@@ -7,22 +7,29 @@ export type Segment = { slot: number; sound: string; at: number; offset: number;
 /** Seconds booked ahead of now. */
 export const AHEAD = 0.12;
 
+/** Gate characters held down: a set of slots, or whether a slot is held at a time (online). */
+export type Held = ReadonlySet<number> | ((slot: number, at: number) => boolean);
+
+/** Whether the band plays at time t: stage.playing from playFrom on, the opposite before it. */
+const playingAt = (s: Stage, playFrom: number, t: number) => (t >= playFrom - 1e-6 ? s.playing : !s.playing);
+
 /**
  * What to book now: one bar-long piece of each audible loop for every bar that starts in
  * [now, now + AHEAD) and is after `booked`. A bar that already started is skipped, never
  * booked late, so a sleeping tab does not play a burst when it wakes.
  */
-export function plan(c: Clock, s: Stage, booked: number, now: number, held: ReadonlySet<number> = new Set()): { segments: Segment[]; booked: number } {
+export function plan(c: Clock, s: Stage, booked: number, now: number, held: Held = new Set(), playFrom = -Infinity): { segments: Segment[]; booked: number } {
   const segments: Segment[] = [];
+  const isHeld = typeof held === 'function' ? held : (slot: number) => held.has(slot);
   const length = barLength(c.bpm);
   let bar = Math.max(booked + 1, nextBar(c, now));
   let last = Math.max(booked, bar - 1);
   for (; barStart(c, bar) < now + AHEAD; bar++) {
     last = bar;
-    if (!s.playing) continue;
+    if (!playingAt(s, playFrom, barStart(c, bar))) continue;
     const offset = (((bar % LOOP_BARS) + LOOP_BARS) % LOOP_BARS) * length;
     s.slots.forEach((x, slot) => {
-      const gate = x.mode === 'gate' && held.has(slot) && playable(s, slot);
+      const gate = x.mode === 'gate' && isHeld(slot, barStart(c, bar)) && playable(s, slot);
       if (audible(s, slot) || gate) segments.push({ slot, sound: x.sound!, at: barStart(c, bar), offset, length, bar });
     });
   }
@@ -72,10 +79,10 @@ export function gateStop(c: Clock, t: number): number {
  * A Gate pressed again just before a bar line, after that bar was already booked without it:
  * the piece to play now, so that bar is not silent. null when there is nothing to add.
  */
-export function gateCatchUp(c: Clock, s: Stage, slot: number, booked: number, now: number): Segment | null {
+export function gateCatchUp(c: Clock, s: Stage, slot: number, booked: number, now: number, playFrom = -Infinity): Segment | null {
   const x = s.slots[slot];
   const bar = nextBar(c, now);
-  if (bar > booked || x?.mode !== 'gate' || !playable(s, slot) || !s.playing) return null;
+  if (bar > booked || x?.mode !== 'gate' || !playable(s, slot) || !playingAt(s, playFrom, barStart(c, bar))) return null;
   const length = barLength(c.bpm);
   const offset = (((bar % LOOP_BARS) + LOOP_BARS) % LOOP_BARS) * length;
   return { slot, sound: x.sound!, at: barStart(c, bar), offset, length, bar };
@@ -83,6 +90,11 @@ export function gateCatchUp(c: Clock, s: Stage, slot: number, booked: number, no
 
 /** A clock moved by less than this (a new clock offset) is the same clock for what was booked. */
 const SLACK = 0.05;
+
+/** The same clock, perhaps moved a little by a new clock offset: beat numbers still count the same. */
+export function sameClock(a: Clock | null, b: Clock): boolean {
+  return !!a && a.bpm === b.bpm && Math.abs(a.start - b.start) < SLACK;
+}
 
 /**
  * plan() across a tempo handover, remembering what is booked by time rather than bar number:
@@ -95,15 +107,16 @@ export function planOn(
   s: Stage,
   bookedUntil: number,
   now: number,
-  held: ReadonlySet<number>,
+  held: Held,
   ready: (bpm: number) => boolean,
+  playFrom = -Infinity,
 ): { segments: (Segment & { bpm: number })[]; bookedUntil: number } {
   const segments: (Segment & { bpm: number })[] = [];
   let until = bookedUntil;
   for (const c of old && now < cur.start ? [old, cur] : [cur]) {
     if (!ready(c.bpm)) continue;
     const booked = Number.isFinite(until) ? nextBar(c, until + SLACK) - 1 : -Infinity;
-    const r = plan(c, s, booked, now, held);
+    const r = plan(c, s, booked, now, held, playFrom);
     let last = r.booked;
     let segs = r.segments;
     if (c === old) {
@@ -119,6 +132,11 @@ export function planOn(
 
 /** A Hit pressed by somebody online: from and until are times on the audio clock (until null = still held). */
 export type Remote = { from: number; until: number | null; last?: number };
+
+/** Whether an online Gate press holds at time t: from its start, until its release. */
+export function gateHeld(r: Remote | undefined, t: number): boolean {
+  return !!r && t >= r.from - 1e-6 && (r.until === null || t < r.until - 1e-6);
+}
 
 const EPS = 1e-6;
 const beatAfter = (old: Clock | null, cur: Clock, t: number) => {

@@ -76,6 +76,7 @@ export const openBackbeat: OpenView = (root, me) => {
   let claims: Claims = Array(SLOTS).fill(null);
   let roomClock: Clock | null = null;
   let roomOld: Clock | null = null;
+  let playFrom = -Infinity; // server time from which stage.playing holds
   let samples: Sample[] = [];
   let off = 0;
   const mine = (slot: number) => !online || claims[slot] === null || claims[slot] === me;
@@ -116,7 +117,7 @@ export const openBackbeat: OpenView = (root, me) => {
   function follow(): void {
     if (!player || !ctx || !roomClock || !samples.length) return;
     const a = (c: Clock): Clock => ({ start: toAudio(c.start), bpm: c.bpm });
-    player.follow(roomOld && a(roomOld), a(roomClock));
+    player.follow(roomOld && a(roomOld), a(roomClock), toAudio(playFrom));
   }
   const down = new Set<number>(); // characters this page holds down
   /** A press on a Hit or Gate character: played here in solo, sent to the room online. */
@@ -524,6 +525,7 @@ export const openBackbeat: OpenView = (root, me) => {
       claims = m.claims;
       roomClock = m.clock;
       roomOld = m.oldClock;
+      playFrom = m.playFrom;
       for (const slot of [...down]) if (!mine(slot)) down.delete(slot);
       if (online && m.by && m.did && m.by !== me) say(SAY[m.did](m.by));
       follow();

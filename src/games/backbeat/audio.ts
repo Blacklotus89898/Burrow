@@ -1,6 +1,6 @@
 import { type Clock, clockAt, nextBar } from './beat.ts';
 import { placeSound } from './place.ts';
-import { gateCatchUp, gateStop, type Hit, newPresses, planHits, planOn, type Remote, remoteHits, type Segment } from './plan.ts';
+import { gateCatchUp, gateHeld, gateStop, type Hit, newPresses, planHits, planOn, type Remote, remoteHits, sameClock, type Segment } from './plan.ts';
 import { ROLES, type Role, soundById } from './sounds.ts';
 import { SLOTS, type Stage } from './stage.ts';
 import { renderAll } from './synth.ts';
@@ -38,9 +38,11 @@ export class Player {
   private oldClock: Clock | null = null; // heard until the new tempo's first bar
   private rendered = new Map<number, Map<string, AudioBuffer>>(); // loop sounds by tempo
   private rendering: number | null = null;
-  private hitClock = '';
+  private hitClock: Clock | null = null;
   private presses = newPresses();
   private remote = new Map<number, Remote>();
+  private remoteGates = new Map<number, Remote>(); // online Gate presses, on the times the room gave
+  private playFrom = -Infinity; // audio time from which stage.playing holds
   private gates = new Set<number>();
   private gateSources = new Map<number, AudioBufferSourceNode[]>();
   private getStage: () => Stage = () => {
@@ -80,10 +82,12 @@ export class Player {
     this.timer = window.setInterval(() => this.tick(getStage()), TICK);
   }
 
-  /** The clocks to play on, in audio seconds: old until cur starts (null when there is none). */
-  follow(old: Clock | null, cur: Clock): void {
+  /** The clocks to play on, in audio seconds: old until cur starts (null when there is none), and
+   *  when the last start or stop takes effect. */
+  follow(old: Clock | null, cur: Clock, playFrom = -Infinity): void {
     this.oldClock = old;
     this.clock = cur;
+    this.playFrom = playFrom;
   }
 
   private samples = new Float32Array(1024);
@@ -133,7 +137,7 @@ export class Player {
         this.gates.add(slot);
         const c = this.playing();
         const booked = c ? nextBar(c, this.bookedUntil + SLACK) - 1 : -Infinity;
-        const late = c && this.rendered.has(c.bpm) ? gateCatchUp(c, this.getStage(), slot, booked, this.ctx.currentTime) : null;
+        const late = c && this.rendered.has(c.bpm) ? gateCatchUp(c, this.getStage(), slot, booked, this.ctx.currentTime, this.playFrom) : null;
         if (late) this.playGate({ ...late, bpm: c!.bpm });
       }
       return;
@@ -149,8 +153,18 @@ export class Player {
       if (down) this.remote.set(slot, { from: at, until: null });
       else if (this.remote.has(slot)) this.remote.get(slot)!.until = at;
     } else if (mode === 'gate') {
-      if (down) this.press(slot, true);
-      else if (this.gates.delete(slot)) this.stopGate(slot, at);
+      if (!down) {
+        const r = this.remoteGates.get(slot);
+        if (r && r.until === null) r.until = at;
+        return this.stopGate(slot, at);
+      }
+      this.remoteGates.set(slot, { from: at, until: null });
+      // Its first bar may be booked already (the message came late): add the piece if it is still ahead.
+      if (!this.clock) return;
+      const c = clockAt(this.oldClock, this.clock, at);
+      const booked = nextBar(c, this.bookedUntil + SLACK) - 1;
+      const late = this.rendered.has(c.bpm) ? gateCatchUp(c, this.getStage(), slot, booked, at, this.playFrom) : null;
+      if (late && late.at >= this.ctx.currentTime) this.playGate({ ...late, bpm: c.bpm });
     }
   }
 
@@ -182,16 +196,18 @@ export class Player {
     this.render(cur.bpm);
     this.place(stage);
     const now = this.ctx.currentTime;
-    const r = planOn(this.oldClock, cur, stage, this.bookedUntil, now, this.gates, (bpm) => this.rendered.has(bpm));
+    for (const [slot, g] of this.remoteGates)
+      if (stage.slots[slot]?.mode !== 'gate' || (g.until !== null && g.until < now)) this.remoteGates.delete(slot);
+    const held = (slot: number, at: number) => this.gates.has(slot) || gateHeld(this.remoteGates.get(slot), at);
+    const r = planOn(this.oldClock, cur, stage, this.bookedUntil, now, held, (bpm) => this.rendered.has(bpm), this.playFrom);
     this.bookedUntil = r.bookedUntil;
     for (const seg of r.segments) {
       if (stage.slots[seg.slot].mode === 'gate') this.playGate(seg);
       else this.play(this.rendered.get(seg.bpm)?.get(seg.sound), seg.slot, seg.at, seg.offset, seg.length);
     }
     const c = clockAt(this.oldClock, cur, now);
-    const key = `${c.start}/${c.bpm}`;
-    if (key !== this.hitClock) this.presses.last.clear(); // beat numbers start again on another clock
-    this.hitClock = key;
+    if (!sameClock(this.hitClock, c)) this.presses.last.clear(); // beat numbers start again on another clock
+    this.hitClock = c;
     const hits = [...planHits(c, stage, this.presses, now), ...remoteHits(this.oldClock, cur, stage, this.remote, now)];
     for (const h of hits) this.play(this.hits.get(`${h.sound}:${h.chord}`), h.slot, h.at);
     const added: Booked[] = [...r.segments.map((s) => ({ ...s, kind: 'loop' as const })), ...hits.map((h) => ({ ...h, kind: 'hit' as const }))];

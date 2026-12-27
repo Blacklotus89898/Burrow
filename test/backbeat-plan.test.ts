@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { gateCatchUp, gateStop, newPresses, plan, planHits } from '../src/games/backbeat/plan.ts';
+import { gateCatchUp, gateHeld, gateStop, newPresses, plan, planHits, sameClock } from '../src/games/backbeat/plan.ts';
 import { apply, newStage } from '../src/games/backbeat/stage.ts';
 
 const c = { start: 0, bpm: 120 }; // 2 s bars
@@ -196,5 +196,43 @@ describe('remoteHits', () => {
     const held = new Map<number, Remote>([[0, { from: 2.5, until: null }]]);
     expect(remoteHits(null, c, one(), held, 2.4)).toEqual([]);
     expect(held.size).toBe(0);
+  });
+});
+
+describe('online timing', () => {
+  test('a stop booked ahead: bars before playFrom still play, none from it', () => {
+    const s = one();
+    s.playing = false;
+    expect(plan(c, s, 1, 3.95, new Set(), 6).segments.map((x) => x.bar)).toEqual([2]);
+    expect(plan(c, s, 2, 5.95, new Set(), 6).segments).toEqual([]);
+    s.playing = true; // a start booked ahead: silent until playFrom
+    expect(plan(c, s, 1, 3.95, new Set(), 6).segments).toEqual([]);
+    expect(plan(c, s, 2, 5.95, new Set(), 6).segments.map((x) => x.bar)).toEqual([3]);
+  });
+
+  test('a remote Gate plays the bars from the time the room gave, whenever its message came', () => {
+    const s = newStage();
+    apply(s, { t: 'put', slot: 2, sound: 'b1' });
+    apply(s, { t: 'mode', slot: 2, mode: 'gate' });
+    const remote = { from: 2.5, until: null as number | null }; // a beat inside bar 1
+    const held = (slot: number, at: number) => slot === 2 && gateHeld(remote, at);
+    for (const now of [1.95, 2.3]) expect(plan(c, s, 0, now, held).segments).toEqual([]); // bar 1 starts before from
+    expect(plan(c, s, 1, 3.95, held).segments.map((x) => x.bar)).toEqual([2]);
+    remote.until = 5.5; // released inside bar 2: bar 3 is not played
+    expect(plan(c, s, 2, 5.95, held).segments).toEqual([]);
+  });
+
+  test('a clock moved by a few ms is the same clock; another tempo or bar is not', () => {
+    expect(sameClock({ start: 10, bpm: 100 }, { start: 10.004, bpm: 100 })).toBe(true);
+    expect(sameClock({ start: 10, bpm: 100 }, { start: 10, bpm: 101 })).toBe(false);
+    expect(sameClock({ start: 10, bpm: 100 }, { start: 12.4, bpm: 100 })).toBe(false);
+    expect(sameClock(null, { start: 10, bpm: 100 })).toBe(false);
+  });
+
+  test('planOn passes playFrom on', () => {
+    const s = one();
+    s.playing = false;
+    const r = planOn(null, c, s, 1.9, 3.95, new Set(), () => true, 6); // stops at 6: bar 2 still plays
+    expect(r.segments.map((x) => x.bar)).toEqual([2]);
   });
 });
