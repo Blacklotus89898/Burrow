@@ -35,6 +35,7 @@ class Fake implements Room {
 
 let burrow: Fake;
 let fuse: Fake;
+let backbeat: Fake;
 let hub: Hub;
 let got: Record<string, any[]>;
 const enter = (n: string) => hub.enter(n, (m) => (got[n] ??= []).push(structuredClone(m)));
@@ -45,16 +46,17 @@ beforeEach(() => {
   got = {};
   burrow = new Fake();
   fuse = new Fake();
-  hub = new Hub({ burrow, fuse });
+  backbeat = new Fake();
+  hub = new Hub({ burrow, fuse, backbeat });
 });
 
 test('enter, open a game, play, and go back to the game page', () => {
   enter('Steve');
-  expect(got.Steve).toEqual([{ t: 'lobby', people: { burrow: [], fuse: [] }, closed: [] }]);
+  expect(got.Steve).toEqual([{ t: 'lobby', people: { burrow: [], fuse: [], backbeat: [] }, closed: [] }]);
   open('Steve', 'burrow');
   expect(got.Steve.slice(1)).toEqual([{ t: 'opened', game: 'burrow' }, { t: 'play', game: 'burrow', m: { hello: 'Steve' } }]);
   expect(hub.message('Steve', { t: 'play', game: 'burrow', m: 1 })).toBe(true);
-  expect(hub.people()).toEqual({ burrow: ['Steve'], fuse: [] });
+  expect(hub.people()).toEqual({ burrow: ['Steve'], fuse: [], backbeat: [] });
   hub.message('Steve', { t: 'menu' });
   expect(burrow.log).toEqual(['Steve: 1', 'Steve left']);
   expect(got.Steve.at(-1)).toMatchObject({ t: 'lobby', people: { burrow: [] } });
@@ -68,7 +70,7 @@ test('opening another game leaves the first one; opening the same one again chan
   expect(burrow.log).toEqual([]);
   open('Steve', 'fuse');
   expect(burrow.log).toEqual(['Steve left']);
-  expect(hub.people()).toEqual({ burrow: [], fuse: ['Steve'] });
+  expect(hub.people()).toEqual({ burrow: [], fuse: ['Steve'], backbeat: [] });
 });
 
 test('a late message for the game just left is ignored; a message the game does not know is bad', () => {
@@ -117,7 +119,7 @@ test.each(['step', 'join', 'input', 'leave'])('a fault in %s closes that game on
   expect(burrow.steps).toBe(1);
   expect(got.Alex.at(-1)).toMatchObject({ t: 'lobby', closed: ['fuse'] });
   expect(got.Alex.some((m) => m.why === 'fault')).toBe(where !== 'leave');
-  expect(hub.people()).toEqual({ burrow: ['Steve'], fuse: [] });
+  expect(hub.people()).toEqual({ burrow: ['Steve'], fuse: [], backbeat: [] });
   open('Alex', 'fuse');
   expect(got.Alex.at(-1)).toMatchObject({ t: 'lobby', closed: ['fuse'] });
   expect(shouldRestart(hub)).toBe(false);

@@ -1,5 +1,5 @@
 /** Games by their id. The order is the order on the game page. */
-export const GAMES = ['burrow', 'fuse'] as const;
+export const GAMES = ['burrow', 'fuse', 'backbeat'] as const;
 export type GameId = (typeof GAMES)[number];
 
 export type Send = (m: object) => void;

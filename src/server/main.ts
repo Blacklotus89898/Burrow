@@ -2,6 +2,7 @@ import { existsSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Game } from '../games/burrow/game.ts';
+import { BackbeatRoom } from '../games/backbeat/room.ts';
 import { BurrowRoom } from '../games/burrow/room.ts';
 import { generate } from '../games/burrow/worldgen.ts';
 import { FuseRooms } from '../games/fuse/rooms.ts';
@@ -30,7 +31,7 @@ async function main() {
   const names = await Names.open(dir, old);
   const game = new Game(world, players);
   const saver = new Saver(dir, () => ({ seed, world, players: game.players(), keyOf: (n) => names.find(n)?.keyHash ?? '' }));
-  const hub = new Hub({ burrow: new BurrowRoom(game), fuse: new FuseRooms(Date.now()) });
+  const hub = new Hub({ burrow: new BurrowRoom(game), fuse: new FuseRooms(Date.now()), backbeat: new BackbeatRoom() });
   const server = await startServer({
     port: Number(env.PORT ?? 8080),
     host: env.BURROW_HOST,
