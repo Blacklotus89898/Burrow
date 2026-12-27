@@ -1,9 +1,11 @@
+import { BackbeatRoom } from '../games/backbeat/room.ts';
 import { Game } from '../games/burrow/game.ts';
 import { BurrowRoom } from '../games/burrow/room.ts';
 import { generate } from '../games/burrow/worldgen.ts';
 import { Hub } from '../shared/hub.ts';
 import { runLoop } from '../shared/loop.ts';
 import type { ClientMsg, ServerMsg } from '../shared/protocol.ts';
+import type { GameId, Room } from '../shared/room.ts';
 
 export interface Link {
   send(m: ClientMsg): void;
@@ -12,9 +14,10 @@ export interface Link {
   close(): void;
 }
 
-/** Runs Burrow in this page. Nothing is saved. */
-export function soloLink(seed: number): Link {
-  const hub = new Hub({ burrow: new BurrowRoom(new Game(generate(seed))) });
+/** Runs one game in this page. Nothing is saved. */
+export function soloLink(seed: number, game: GameId = 'burrow'): Link {
+  const room: Room = game === 'backbeat' ? new BackbeatRoom() : new BurrowRoom(new Game(generate(seed)));
+  const hub = new Hub({ [game]: room });
   let name = '';
   const stop = runLoop(() => hub.step());
   const link: Link = {

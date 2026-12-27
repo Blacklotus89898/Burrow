@@ -1,3 +1,4 @@
+import { BackbeatRoom } from '../src/games/backbeat/room.ts';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -61,7 +62,7 @@ beforeEach(async () => {
   writeFileSync(join(root, 'client/assets/a.js'), '1');
   game = new Game(generate(1, 512, 256));
   fuse = new FuseRooms(1);
-  hub = new Hub({ burrow: new BurrowRoom(game), fuse });
+  hub = new Hub({ burrow: new BurrowRoom(game), fuse, backbeat: new BackbeatRoom() });
   names = await Names.open(join(root, 'data'), []);
   server = await startServer({ port: 0, password: PASSWORD, hub, names, staticDir: join(root, 'client') });
 });

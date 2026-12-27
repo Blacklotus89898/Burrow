@@ -138,8 +138,9 @@ function showForm(why: Parameters<JoinForm['show']>[0]): void {
 }
 
 if (options.has('solo')) {
-  const solo = soloLink(Number(options.get('solo')) || 42);
-  wanted = 'burrow';
+  const game = options.get('game') === 'backbeat' ? 'backbeat' : 'burrow';
+  const solo = soloLink(Number(options.get('solo')) || 42, game);
+  wanted = game;
   solo.onMessage = (m) => {
     if (m.t === 'welcome') welcome(solo, m.name);
     receive(m);

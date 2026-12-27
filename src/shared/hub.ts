@@ -74,7 +74,7 @@ export class Hub {
 
   people(): Record<GameId, string[]> {
     const in_ = (g: GameId) => [...this.persons].filter(([, p]) => p.at === g).map(([n]) => n);
-    return { burrow: in_('burrow'), fuse: in_('fuse') };
+    return Object.fromEntries(GAMES.map((g) => [g, in_(g)])) as Record<GameId, string[]>;
   }
 
   private leaveGame(name: string, g: GameId, lost: boolean): void {
