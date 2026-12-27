@@ -61,6 +61,7 @@ BURROW_PASSWORD=choose-one npm start     # http://localhost:8080
 | `BURROW_SEED` | random | only for a new world |
 | `BURROW_TRUSTED_PROXY` | none | address range of the gateway, such as `10.42.0.0/16` |
 | `BURROW_VISUALS_URL` | none | Bashboard's address, for Backbeat's Visuals button |
+| `BURROW_BACKBEAT_MINUTE` | 60 | seconds in a minute of a Backbeat compare round (tests only) |
 
 `/health` and `/metrics` need no login and show counts only, no names.
 `burrow_players` counts everybody on the server, `arcade_people{game="..."}` the people

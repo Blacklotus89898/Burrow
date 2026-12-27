@@ -31,7 +31,7 @@ async function main() {
   const names = await Names.open(dir, old);
   const game = new Game(world, players);
   const saver = new Saver(dir, () => ({ seed, world, players: game.players(), keyOf: (n) => names.find(n)?.keyHash ?? '' }));
-  const hub = new Hub({ burrow: new BurrowRoom(game), fuse: new FuseRooms(Date.now()), backbeat: new BackbeatRoom() });
+  const hub = new Hub({ burrow: new BurrowRoom(game), fuse: new FuseRooms(Date.now()), backbeat: new BackbeatRoom(undefined, Number(env.BURROW_BACKBEAT_MINUTE ?? 60)) });
   const server = await startServer({
     port: Number(env.PORT ?? 8080),
     host: env.BURROW_HOST,

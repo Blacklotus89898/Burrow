@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { MARGIN, TEMPO_MARGIN } from '../src/games/backbeat/online.ts';
 import { BackbeatRoom } from '../src/games/backbeat/room.ts';
 import { encode, newStage } from '../src/games/backbeat/stage.ts';
@@ -204,4 +204,152 @@ test('start and stop land on a bar line at least MARGIN ahead, for everyone', ()
     expect(last(n).stage.playing).toBe(false);
     expect(last(n).playFrom).toBeCloseTo(104.8);
   }
+});
+
+describe('compare rounds', () => {
+  const rounds = (got: any[]) => got.filter((m) => m.t === 'round');
+  const lastRound = (got: any[]) => rounds(got).at(-1);
+  /** A started 2-minute round of A and B (C may join later). */
+  function started() {
+    const s = setup();
+    expect(s.room.input('A', { t: 'round', minutes: 2 })).toBe(true);
+    return s;
+  }
+
+  test('anyone starts a round; each builder gets an empty private stage, only their own', () => {
+    const { got } = started();
+    for (const n of ['A', 'B'] as const) {
+      const r = lastRound(got[n]);
+      expect(r).toMatchObject({ phase: 'build', starter: 'A', ends: 220 });
+      expect(r.mine.slots.every((x: any) => x.sound === null)).toBe(true);
+      expect(JSON.stringify(got[n])).not.toContain('"mixes"');
+    }
+  });
+
+  test('a round needs 2 people and a known length', () => {
+    const time = { now: 100 };
+    const room = new BackbeatRoom(() => time.now);
+    const got: any[] = [];
+    room.join('A', (m) => got.push(structuredClone(m)));
+    expect(room.input('A', { t: 'round', minutes: 2 })).toBe(true);
+    expect(lastRound(got)).toMatchObject({ phase: null, why: expect.stringContaining('2 people') });
+    const { room: r2 } = setup();
+    expect(r2.input('A', { t: 'round', minutes: 4 })).toBe(false);
+    expect(r2.input('A', { t: 'round', minutes: '2' })).toBe(false);
+  });
+
+  test("a builder's changes and presses stay theirs; the shared band does not change", () => {
+    const { room, got, last } = started();
+    const before = structuredClone(last('B'));
+    const bSeen = got.B.length;
+    expect(room.input('A', { t: 'put', slot: 0, sound: 'b1' })).toBe(true);
+    expect(lastRound(got.A).mine.slots[0].sound).toBe('b1');
+    expect(room.input('A', { t: 'mode', slot: 0, mode: 'hit' })).toBe(true);
+    expect(room.input('A', { t: 'press', slot: 0, down: true })).toBe(true);
+    expect(got.A.filter((m) => m.t === 'press')).toHaveLength(1);
+    expect(got.B.length).toBe(bSeen); // B heard nothing of it
+    expect(last('A').stage).toEqual(before.stage);
+    expect(last('A').claims.every((c: any) => c === null)).toBe(true);
+    expect(room.input('A', { t: 'put', slot: 99, sound: 'b1' })).toBe(false);
+  });
+
+  test('tempo, play and load wait for the end of the round', () => {
+    const { room, got, last } = started();
+    const n = rounds(got.A).length;
+    expect(room.input('B', { t: 'tempo', bpm: 120 })).toBe(true);
+    expect(room.input('B', { t: 'playing', on: false })).toBe(true);
+    expect(last('A').stage.bpm).toBe(100);
+    expect(last('A').stage.playing).toBe(true);
+    expect(rounds(got.B).length).toBeGreaterThan(0);
+    expect(rounds(got.A).length).toBe(n);
+  });
+
+  test('someone who comes in during a round watches: no stage of their own, but a vote', () => {
+    const { time, room, got } = started();
+    const c: any[] = [];
+    room.join('C', (m) => c.push(structuredClone(m)));
+    expect(lastRound(c)).toMatchObject({ phase: 'build' });
+    expect(lastRound(c).mine).toBeUndefined();
+    room.input('A', { t: 'put', slot: 0, sound: 'b1' });
+    room.input('B', { t: 'put', slot: 1, sound: 'v1' });
+    time.now = 220.1;
+    room.step();
+    expect(lastRound(c).phase).toBe('listen');
+    time.now = lastRound(c).ends;
+    room.step();
+    expect(lastRound(c).phase).toBe('vote');
+    expect(room.input('C', { t: 'vote', mix: 0 })).toBe(true);
+    expect(lastRound(c).voted).toBe(0);
+    void got;
+  });
+
+  test('a builder who loses the connection gets their stage back on return', () => {
+    const { room, got, join } = started();
+    room.input('B', { t: 'put', slot: 2, sound: 'v1' });
+    room.leave('B', true);
+    got.B.length = 0;
+    join('B');
+    expect(lastRound(got.B).mine.slots[2].sound).toBe('v1');
+  });
+
+  test('the round runs through Listen, Vote and Results, then the band is back as it was', () => {
+    const { time, room, got, last } = started();
+    const band = structuredClone(last('A').stage);
+    room.input('A', { t: 'put', slot: 0, sound: 'b1' });
+    room.input('B', { t: 'put', slot: 1, sound: 'v1' });
+    time.now = 220.1;
+    room.step();
+    const listen = lastRound(got.A);
+    expect(listen.phase).toBe('listen');
+    expect(listen.mixes).toHaveLength(2);
+    expect(listen.mixes).toEqual(lastRound(got.B).mixes);
+    expect(listen.listenFrom).toBeGreaterThanOrEqual(220.3);
+    expect([0, 1]).toContain(listen.own);
+    expect(lastRound(got.B).own).toBe(1 - listen.own);
+    time.now = listen.ends;
+    room.step();
+    const own = lastRound(got.A).own;
+    expect(room.input('A', { t: 'vote', mix: own })).toBe(true); // own mix: nothing changes
+    expect(lastRound(got.A).voted ?? null).toBeNull();
+    expect(room.input('A', { t: 'vote', mix: 1 - own })).toBe(true);
+    expect(room.input('B', { t: 'vote', mix: own })).toBe(true);
+    room.step(); // everyone voted
+    const res = lastRound(got.B);
+    expect(res.phase).toBe('results');
+    expect(res.results.map((x: any) => x.votes)).toEqual([1, 1]);
+    expect(room.input('A', { t: 'vote', mix: 'x' })).toBe(false);
+    expect(room.input('B', { t: 'band' })).toBe(true);
+    for (const n of ['A', 'B'] as const) {
+      expect(lastRound(got[n]).phase).toBeNull();
+      expect(last(n).stage).toEqual(band);
+    }
+  });
+
+  test('Results end by themselves after 20 s', () => {
+    const { time, room, got } = started();
+    time.now = 220.1;
+    room.step(); // no mixes: straight to Results
+    expect(lastRound(got.A).phase).toBe('results');
+    time.now += 20;
+    room.step();
+    expect(lastRound(got.A).phase).toBeNull();
+  });
+
+  test('only the starter can cancel', () => {
+    const { room, got } = started();
+    expect(room.input('B', { t: 'cancel' })).toBe(true);
+    expect(lastRound(got.A).phase).toBe('build');
+    expect(room.input('A', { t: 'cancel' })).toBe(true);
+    expect(lastRound(got.B).phase).toBeNull();
+  });
+
+  test('a round minute can be shorter, for tests', () => {
+    const time = { now: 0 };
+    const room = new BackbeatRoom(() => time.now, 3);
+    const got: any[] = [];
+    room.join('A', (m) => got.push(m));
+    room.join('B', () => {});
+    room.input('A', { t: 'round', minutes: 2 });
+    expect(lastRound(got).ends).toBe(6);
+  });
 });

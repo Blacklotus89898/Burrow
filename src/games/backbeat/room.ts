@@ -1,14 +1,33 @@
 import type { Room, Send } from '../../shared/room.ts';
 import { type Clock, clockAt } from './beat.ts';
 import { claimOnTouch, type Claims, letGo, loadShared, mayChange, newOnline, type Online, playAt, pressAt, retime, slotOf } from './online.ts';
-import { apply, decode, SLOTS, type Stage } from './stage.ts';
+import { cancel, LENGTHS, type Phase, type Round, results, startRound, stepRound, vote } from './round.ts';
+import { apply, decode, encode, SLOTS, type Stage } from './stage.ts';
+
+/** A compare round as one player sees it. mine: their private stage (builders, while building).
+ *  mixes: save codes in play order, from Listen on. own: which of them is theirs (-1: none). */
+export type RoundMsg =
+  | { t: 'round'; phase: null; why?: string }
+  | {
+      t: 'round';
+      phase: Phase;
+      starter: string;
+      ends: number;
+      mine?: Stage;
+      mixes?: string[];
+      own?: number;
+      listenFrom?: number;
+      voted: number | null;
+      results?: ReturnType<typeof results>;
+    };
 
 /** Server to page. stage: to everyone after a change (by and did name who changed the whole stage). */
 export type BackbeatMsg =
   | { t: 'stage'; stage: Stage; clock: Clock; oldClock: Clock | null; claims: Claims; playFrom: number; by?: string; did?: 'tempo' | 'playing' | 'load' }
   | { t: 'pong'; c: number; s: number }
   | { t: 'press'; slot: number; down: boolean; at: number }
-  | { t: 'tick' };
+  | { t: 'tick' }
+  | RoundMsg;
 
 /** A lost connection keeps its characters this long (seconds). */
 export const KEEP_LOST = 30;
@@ -25,8 +44,13 @@ export class BackbeatRoom implements Room {
   /** Hit and Gate characters each player holds down, so a release is never lost. */
   private held = new Map<string, Set<number>>();
   private ticked: number;
+  private round: Round | null = null;
 
-  constructor(private now: () => number = () => performance.now() / 1000) {
+  /** minute: seconds in a round's minute (shorter only in tests). */
+  constructor(
+    private now: () => number = () => performance.now() / 1000,
+    private minute = 60,
+  ) {
     this.o = newOnline(now());
     this.ticked = now();
   }
@@ -35,12 +59,14 @@ export class BackbeatRoom implements Room {
     this.sends.set(name, send);
     this.lost.delete(name);
     send(this.stageMsg());
+    if (this.round) send(this.roundMsg(name));
   }
 
   leave(name: string, lost: boolean): void {
     this.sends.delete(name);
     this.presses.delete(name);
     this.release(name);
+    if (!lost && this.round?.builders.includes(name)) this.round.out.add(name);
     if (lost) return void this.lost.set(name, this.now());
     letGo(this.o, name);
     this.tellAll();
@@ -62,6 +88,8 @@ export class BackbeatRoom implements Room {
       this.tellAll();
       return true;
     }
+    if (msg.t === 'round' || msg.t === 'cancel' || msg.t === 'vote' || msg.t === 'band') return this.roundInput(name, msg);
+    if (this.round) return this.inRound(name, msg);
     if (msg.t === 'press') return this.press(name, msg);
     // A stage message: refused only when broken. One that is not allowed (a character somebody
     // else holds) changes nothing and the sender gets the stage back: a lost race must not cut them off.
@@ -99,6 +127,84 @@ export class BackbeatRoom implements Room {
         freed = true;
       }
     if (freed) this.tellAll();
+    if (this.round) {
+      const phase = this.round.phase;
+      const r = stepRound(this.round, now, clockAt(this.o.oldClock, this.o.clock, now), [...this.sends.keys()]);
+      if (!r) this.endRound();
+      else if (r.phase !== phase) this.tellRound();
+    }
+  }
+
+  private roundInput(name: string, msg: Record<string, unknown>): boolean {
+    const send = this.sends.get(name)!;
+    const r = this.round;
+    if (msg.t === 'round') {
+      if (!(LENGTHS as readonly unknown[]).includes(msg.minutes)) return false;
+      if (r) return void send(this.roundMsg(name)), true;
+      const now = this.now();
+      const started = startRound([...this.sends.keys()], name, msg.minutes as number, this.o.stage.bpm, now, this.minute);
+      if (!started) return void send({ t: 'round', phase: null, why: 'A round needs 2 people in Backbeat.' }), true;
+      for (const n of [...this.held.keys()]) this.release(n); // nothing of the band stays held
+      this.round = started;
+      this.tellRound();
+      return true;
+    }
+    if (msg.t === 'vote') {
+      if (!Number.isInteger(msg.mix)) return false;
+      if (r && vote(r, name, msg.mix as number)) send(this.roundMsg(name));
+      return true;
+    }
+    if (msg.t === 'cancel') {
+      if (r && cancel(r, name)) this.endRound();
+      return true;
+    }
+    if (r?.phase === 'results') this.endRound(); // band: back to the band
+    return true;
+  }
+
+  /** During a round: a builder's stage messages and presses go to their private stage; the band waits. */
+  private inRound(name: string, msg: Record<string, unknown>): boolean {
+    const r = this.round!;
+    const send = this.sends.get(name)!;
+    const mine = r.phase === 'build' && !r.out.has(name) ? r.stages.get(name) : undefined;
+    if (msg.t === 'press') {
+      if (!isSlot(msg.slot) || typeof msg.down !== 'boolean') return false;
+      if (mine) send({ t: 'press', slot: msg.slot, down: msg.down, at: pressAt(this.o.oldClock, this.o.clock, this.now()) });
+      return true;
+    }
+    if (msg.t === 'letgo') return isSlot(msg.slot);
+    const trial = structuredClone(mine ?? this.o.stage);
+    if (!apply(trial, msg)) return false;
+    if (mine && msg.t !== 'tempo' && msg.t !== 'playing' && msg.t !== 'load') apply(mine, msg);
+    send(this.roundMsg(name));
+    return true;
+  }
+
+  private roundMsg(name: string): RoundMsg {
+    const r = this.round;
+    if (!r) return { t: 'round', phase: null };
+    const listening = r.phase !== 'build';
+    const mine = r.phase === 'build' && !r.out.has(name) ? r.stages.get(name) : undefined;
+    return {
+      t: 'round',
+      phase: r.phase,
+      starter: r.starter,
+      ends: r.ends,
+      ...(mine && { mine }),
+      ...(listening && { mixes: r.mixes.map((n) => encode(r.stages.get(n)!)), own: r.mixes.indexOf(name), listenFrom: r.listenFrom }),
+      voted: r.votes.get(name) ?? null,
+      ...(r.phase === 'results' && { results: results(r) }),
+    };
+  }
+
+  private tellRound(): void {
+    for (const [name, send] of this.sends) send(this.roundMsg(name));
+  }
+
+  private endRound(): void {
+    this.round = null;
+    this.tellRound();
+    this.tellAll();
   }
 
   private press(name: string, msg: Record<string, unknown>): boolean {
