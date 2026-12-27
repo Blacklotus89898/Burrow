@@ -99,9 +99,11 @@ export const openBackbeat: OpenView = (root, me) => {
   let mixStages: Stage[] = [];
   let replay: { stage: Stage; from: number } | null = null; // Play again, on this page only (audio time)
   const silent = newStage();
+  const WATCHING = "You're watching this round: build in the next one.";
   const building = () => round?.phase === 'build';
-  const current = () => (building() && round!.mine ? round!.mine : band);
-  const mine = (slot: number) => !online || building() || claims[slot] === null || claims[slot] === me;
+  // A watcher (joined during Build, or left it on purpose) has no stage of their own: they see silence.
+  const current = () => (building() ? (round!.mine ?? silent) : band);
+  const mine = (slot: number) => (building() ? !!round!.mine : !online || claims[slot] === null || claims[slot] === me);
 
   const chars = Array.from({ length: SLOTS }, (_, i) => {
     const b = document.createElement('button');
@@ -140,6 +142,7 @@ export const openBackbeat: OpenView = (root, me) => {
       return draw();
     }
     const slot = slotOf(m);
+    if (building() && !round!.mine) return say(WATCHING);
     if (slot !== null && !mine(slot)) return say(`That one is ${claims[slot]}'s.`);
     send?.(m);
   };
@@ -651,6 +654,10 @@ export const openBackbeat: OpenView = (root, me) => {
         round = m.phase === null ? null : m;
         if (m.phase === null && m.why) say(m.why);
         if (round && !was && round.starter !== me) say(`${round.starter} started a round.`);
+        if (round?.phase === 'build' && !round.mine) say(WATCHING);
+        // A cancelled round: the mix's code stays readable, so the work is not lost.
+        const lost = was === 'build' && !round && stage !== silent ? stage : null;
+        if (lost && lost.slots.some((x) => x.sound)) say(`Round cancelled. Your mix: ${encode(lost)}`);
         mixStages = round?.mixes?.map((c) => decode(c) ?? newStage()) ?? [];
         if (!round || round.phase !== 'vote') replay = null;
         if (was !== (round?.phase ?? null)) {

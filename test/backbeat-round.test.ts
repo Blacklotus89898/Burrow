@@ -102,3 +102,14 @@ test('only the starter can cancel, and only while building', () => {
   const later = toListen(round());
   expect(cancel(later, 'ana')).toBe(false);
 });
+
+test('a mix that would not sound (all off or muted, or only Hit and Gate characters) is left out like an empty one', () => {
+  const r = round();
+  apply(r.stages.get('ana')!, { t: 'put', slot: 0, sound: 'b1' });
+  apply(r.stages.get('ana')!, { t: 'toggle', slot: 0 }); // off
+  apply(r.stages.get('bob')!, { t: 'put', slot: 1, sound: 'v1' });
+  apply(r.stages.get('bob')!, { t: 'mode', slot: 1, mode: 'hit' });
+  apply(r.stages.get('cy')!, { t: 'put', slot: 2, sound: 'c1' });
+  const listen = toListen(r);
+  expect(listen.mixes).toEqual(['cy']);
+});

@@ -87,3 +87,30 @@ test('a round needs 2 people: alone, the page says so', async ({ browser }) => {
   await ana.getByRole('button', { name: 'Start a round' }).click();
   await expect(ana.locator('.bb-say')).toContainText('2 people');
 });
+
+test('a joiner during Build watches; cancel keeps each builder their mix code', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const ana = await visit(browser);
+  const bob = await visit(browser);
+  await inBackbeat(ana, 'Ana');
+  await inBackbeat(bob, 'Bob');
+  await ana.locator('.bb-minutes').selectOption('5');
+  await ana.getByRole('button', { name: 'Start a round' }).click();
+  await expect(ana.locator('.bb-round-state')).toContainText('Building');
+  await ana.keyboard.press('1');
+  await ana.locator('[data-sound="b1"]').click();
+  await expect.poll(async () => (await bb(ana, 'stage')).slots[0].sound).toBe('b1');
+
+  const cid = await visit(browser);
+  await inBackbeat(cid, 'Cid');
+  await expect(cid.locator('.bb-say')).toContainText('watching');
+  await cid.keyboard.press('2');
+  await cid.locator('[data-sound="v1"]').click();
+  await cid.waitForTimeout(500);
+  expect((await bb(cid, 'stage')).slots.every((x: { sound: string | null }) => !x.sound)).toBe(true);
+
+  await ana.getByRole('button', { name: 'Cancel' }).click();
+  await expect(ana.locator('.bb-round-state')).toHaveText('');
+  await expect(ana.locator('.bb-say')).toContainText('cancelled');
+  await expect(ana.locator('.bb-say')).toContainText('b1@');
+});

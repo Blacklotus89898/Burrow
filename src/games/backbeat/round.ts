@@ -1,6 +1,6 @@
 import { barLength, type Clock } from './beat.ts';
 import { playAt } from './online.ts';
-import { encode, newStage, type Stage } from './stage.ts';
+import { audible, encode, newStage, type Stage } from './stage.ts';
 
 /** A compare round: everyone builds a mix alone, then all listen, vote and see who won. */
 
@@ -36,7 +36,8 @@ export function startRound(people: string[], name: string, minutes: number, bpm:
   return { phase: 'build', starter: name, ends: now + minutes * minute, builders: [...people], order: shuffle(people, rand), out: new Set(), stages, mixes: [], listenFrom: 0, votes: new Map() };
 }
 
-const hasSound = (s: Stage | undefined) => !!s?.slots.some((x) => x.sound);
+/** A mix with a loop that sounds: Listen plays loops only, so presses-only or all-off mixes are empty. */
+const hasSound = (s: Stage | undefined) => !!s?.slots.some((x, i) => x.mode === 'loop' && audible(s, i));
 
 function shuffle<T>(items: T[], rand: () => number): T[] {
   const a = [...items];
