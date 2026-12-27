@@ -77,6 +77,14 @@ reload gets them back. Each page measures its distance to the server's clock (5 
 start, then one every 10 s) and plays a press at the time the server gave it, 0.2 s ahead, so
 friends far away hear the same beat. The stage lives in the server's memory: a restart empties it.
 
+**Compare round:** with 2 or more people in Backbeat, anyone can **Start a round** of 2, 3 or 5
+minutes. Everyone builds a mix alone on an empty stage at the band's tempo, and the band waits.
+Then every mix with a sound plays for 4 bars, in a shuffled order and without names, at the same
+time on every page. Then 30 s to vote (not for your own mix; it ends early when all have voted),
+then the results: names, votes, the winner (a tie: all win) and each mix's save code. **Back to
+the band**, or 20 s, brings the band back as it was. Whoever joins during a round watches and
+votes; a lost connection keeps its mix; only the starter can cancel, while building.
+
 ## What is saved
 
 - `world.burrow`: the Burrow world. Saved every 30 s if something changed, and at a normal
