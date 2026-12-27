@@ -388,6 +388,25 @@ body.out #game {
   cursor: grab;
   touch-action: none;
 }
+.bb-poster {
+  /* Mix & Bash: Bashboard's poster behind the characters; it never takes the pointer */
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 14px;
+  pointer-events: none;
+  opacity: 0; /* until Bashboard says it is there: never a browser error page behind the stage */
+  transition: opacity 0.4s;
+}
+.bb-poster.ready {
+  opacity: 0.85;
+}
+.bb-side button[aria-pressed='true'] {
+  background: #f4efe1;
+  color: #12111f;
+}
 .bb-char.leaving {
   opacity: 0.4;
 }

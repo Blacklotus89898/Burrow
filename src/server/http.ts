@@ -43,7 +43,10 @@ export function visualsAddress(text: string | undefined): string | null {
 
 export async function startServer(o: ServerOptions): Promise<{ port: number; close(): Promise<void> }> {
   const auth = new Auth(o.password);
-  const visuals = JSON.stringify({ url: visualsAddress(o.visualsUrl) });
+  const visualsUrl = visualsAddress(o.visualsUrl);
+  const visuals = JSON.stringify({ url: visualsUrl });
+  // Backbeat's Mix & Bash frames Bashboard; nothing else may be framed.
+  const frames = visualsUrl ? `frame-src ${new URL(visualsUrl).origin}; ` : '';
   const trusted = o.trustedProxy ? proxyRange(o.trustedProxy) : undefined;
   // All files are read at the start, so a request can never reach any other file.
   const files = new Map<string, Buffer>();
@@ -75,7 +78,7 @@ export async function startServer(o: ServerOptions): Promise<{ port: number; clo
         'X-Content-Type-Options': 'nosniff',
         'Referrer-Policy': 'no-referrer',
         'Content-Security-Policy':
-          "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; frame-ancestors 'none'",
+          `default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; ${frames}frame-ancestors 'none'`,
       });
       res.end(req.method === 'HEAD' ? undefined : body);
     };

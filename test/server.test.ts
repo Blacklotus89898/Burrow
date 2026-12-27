@@ -218,3 +218,16 @@ test('/visuals gives the Bashboard address only when it is an http(s) one', asyn
 function emptyDir(): string {
   return mkdtempSync(join(tmpdir(), 'burrow-empty-'));
 }
+
+test('the page may frame Bashboard only when its address is set', async () => {
+  const csp = async (s: { port: number }) => (await fetch(`http://127.0.0.1:${s.port}/health`)).headers.get('content-security-policy') ?? '';
+  expect(await csp(server)).not.toContain('frame-src');
+  const s = await startServer({ port: 0, password: PASSWORD, hub, names, staticDir: emptyDir(), visualsUrl: 'https://bash.example/x' });
+  try {
+    const c = await csp(s);
+    expect(c).toContain('frame-src https://bash.example;');
+    expect(c).toContain("frame-ancestors 'none'");
+  } finally {
+    await s.close();
+  }
+});
