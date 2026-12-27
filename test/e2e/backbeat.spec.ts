@@ -76,3 +76,44 @@ test('a sound can be placed with the keyboard', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect.poll(async () => (await stage(page)).slots[3].sound).toBe('v2');
 });
+
+async function ready(page: Page) {
+  await page.mouse.click(640, 360);
+  await expect(page.locator('.bb-start')).toBeHidden({ timeout: 8000 });
+}
+const booked = (page: Page) => page.evaluate(() => structuredClone((window as any).backbeat.booked()));
+
+test('Tab makes a hit character; Q plays one hit on a beat', async ({ page }) => {
+  await ready(page);
+  await page.keyboard.press('1');
+  await page.locator('[data-sound="b4"]').click();
+  await page.keyboard.press('Tab');
+  await expect.poll(async () => (await stage(page)).slots[0].mode).toBe('hit');
+  await page.keyboard.press('q');
+  await expect.poll(async () => (await booked(page)).filter((x: any) => x.kind === 'hit').length).toBe(1);
+});
+
+test('a gate plays while held and stops after release', async ({ page }) => {
+  await ready(page);
+  await page.keyboard.press('2');
+  await page.locator('[data-sound="c1"]').click();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect.poll(async () => (await stage(page)).slots[1].mode).toBe('gate');
+  await page.keyboard.down('w');
+  await expect.poll(async () => (await booked(page)).filter((x: any) => x.slot === 1).length, { timeout: 8000 }).toBeGreaterThan(0);
+  await page.keyboard.up('w');
+  await expect.poll(() => page.evaluate(() => (window as any).backbeat.stops().length)).toBe(1);
+});
+
+test('drag a character to a new place on the stage', async ({ page }) => {
+  await ready(page);
+  const ch = (await page.locator('[data-slot="0"]').boundingBox())!;
+  const st = (await page.locator('.bb-stage').boundingBox())!;
+  await page.mouse.move(ch.x + ch.width / 2, ch.y + ch.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(st.x + st.width * 0.9, st.y + st.height * 0.9, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(async () => (await stage(page)).slots[0].x).toBeGreaterThan(70);
+  expect((await stage(page)).slots[0].y).toBeGreaterThan(70);
+});

@@ -26,9 +26,13 @@ browser that used it first. `/?solo=42` plays Burrow alone, without saving;
 | 1-8 | choose a block | |
 
 Backbeat: click or press a key to start the sound. Drag a sound onto a character (or
-pick one with **1-8** and click a sound); drag it off the stage to empty it. **Q W E R T
-Y U I** turn characters 1-8 on and off, **M** mutes and **S** solos the picked one,
-**Space** stops and starts. Changes start on the next bar.
+pick one with **1-8** and click a sound). Drag a character to place it on the stage:
+left and right pan it, the front is louder and drier, the back softer with more room.
+Drag it off the stage to empty it. Each character has a mode (**Tab** or the buttons):
+**Loop** plays by itself, **Hit** plays one short note on the next beat per press
+(holding repeats it), **Gate** plays the loop only while held. **Q W E R T Y U I** play
+characters 1-8 (or turn Loop ones on and off), **M** mutes and **S** solos the picked
+one, **Space** stops and starts. Loop changes start on the next bar.
 
 ## Run
 
