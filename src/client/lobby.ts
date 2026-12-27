@@ -15,7 +15,7 @@ interface Card {
 export const CARDS: Partial<Record<GameId, Card>> = {
   burrow: { title: 'Burrow', text: 'Dig and build together in one world that stays.', open: openBurrow },
   fuse: { title: 'Short Fuse', text: 'Drop bombs, break blocks, be the last one left. 4 in a round; bots fill the free places.', open: openFuse },
-  backbeat: { title: 'Backbeat', text: 'Drop sounds on the band and jam. Your own stage for now.', open: openBackbeat },
+  backbeat: { title: 'Backbeat', text: 'One band for everyone here: take a character, drop sounds on it and jam together.', open: openBackbeat },
 };
 
 /** The page where you choose a game. */

@@ -1,4 +1,4 @@
-import { barLength, barStart, beatStart, chordAtBeat, type Clock, LOOP_BARS, nextBar, nextBeat } from './beat.ts';
+import { barLength, barStart, beatLength, beatStart, chordAtBeat, type Clock, clockAt, LOOP_BARS, nextBar, nextBeat } from './beat.ts';
 import { audible, playable, type Stage } from './stage.ts';
 
 /** Play sound's buffer from offset for length seconds, starting at at. */
@@ -79,4 +79,77 @@ export function gateCatchUp(c: Clock, s: Stage, slot: number, booked: number, no
   const length = barLength(c.bpm);
   const offset = (((bar % LOOP_BARS) + LOOP_BARS) % LOOP_BARS) * length;
   return { slot, sound: x.sound!, at: barStart(c, bar), offset, length, bar };
+}
+
+/** A clock moved by less than this (a new clock offset) is the same clock for what was booked. */
+const SLACK = 0.05;
+
+/**
+ * plan() across a tempo handover, remembering what is booked by time rather than bar number:
+ * the old clock's bars play until the new clock starts, then only the new clock's. A clock
+ * whose sounds are not ready (bpm) is skipped; its bars are never played late.
+ */
+export function planOn(
+  old: Clock | null,
+  cur: Clock,
+  s: Stage,
+  bookedUntil: number,
+  now: number,
+  held: ReadonlySet<number>,
+  ready: (bpm: number) => boolean,
+): { segments: (Segment & { bpm: number })[]; bookedUntil: number } {
+  const segments: (Segment & { bpm: number })[] = [];
+  let until = bookedUntil;
+  for (const c of old && now < cur.start ? [old, cur] : [cur]) {
+    if (!ready(c.bpm)) continue;
+    const booked = Number.isFinite(until) ? nextBar(c, until + SLACK) - 1 : -Infinity;
+    const r = plan(c, s, booked, now, held);
+    let last = r.booked;
+    let segs = r.segments;
+    if (c === old) {
+      const end = nextBar(old, cur.start - SLACK) - 1; // the old clock's last bar
+      segs = segs.filter((x) => x.bar <= end);
+      last = Math.min(last, end);
+    }
+    if (Number.isFinite(last)) until = Math.max(until, barStart(c, last));
+    segments.push(...segs.map((x) => ({ ...x, bpm: c.bpm })));
+  }
+  return { segments, bookedUntil: until };
+}
+
+/** A Hit pressed by somebody online: from and until are times on the audio clock (until null = still held). */
+export type Remote = { from: number; until: number | null; last?: number };
+
+const EPS = 1e-6;
+const beatAfter = (old: Clock | null, cur: Clock, t: number) => {
+  const c = clockAt(old, cur, t + EPS);
+  return beatStart(c, nextBeat(c, t + EPS));
+};
+
+/**
+ * Hits of online presses: the first on its beat however far ahead (a tap is never lost), then
+ * every beat in the look-ahead window until it is let go. Never in the past.
+ */
+export function remoteHits(old: Clock | null, cur: Clock, s: Stage, held: Map<number, Remote>, now: number): Hit[] {
+  const hits: Hit[] = [];
+  for (const [slot, r] of held) {
+    if (s.slots[slot]?.mode !== 'hit' || !playable(s, slot)) {
+      held.delete(slot);
+      continue;
+    }
+    const sound = s.slots[slot].sound!;
+    const end = r.until === null ? Infinity : Math.max(r.until, r.from + EPS);
+    let t = r.last === undefined ? r.from : beatAfter(old, cur, r.last);
+    while (t < end && (r.last === undefined || t < now + AHEAD)) {
+      if (t >= now - EPS) {
+        const c = clockAt(old, cur, t + EPS);
+        const beat = Math.round((t - c.start) / beatLength(c.bpm));
+        hits.push({ slot, sound, chord: chordAtBeat(beat), at: t, beat });
+      }
+      r.last = t;
+      t = beatAfter(old, cur, t);
+    }
+    if (t >= end) held.delete(slot);
+  }
+  return hits;
 }

@@ -151,3 +151,14 @@ test('two tempo changes within a second: the second starts on a bar of the tempo
   expect(bars).toBeCloseTo(Math.round(bars), 9);
   expect(s.clock.start).toBeGreaterThanOrEqual(102.5);
 });
+
+test('a quiet stage still says something every second, so pages know they are connected', () => {
+  const { time, room, got } = setup();
+  const ticks = () => got.B.filter((m) => m.t === 'tick').length;
+  for (let i = 0; i < 100; i++) {
+    time.now += 0.03;
+    room.step();
+  }
+  expect(ticks()).toBeGreaterThanOrEqual(2);
+  expect(ticks()).toBeLessThanOrEqual(3);
+});

@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { gateCatchUp, gateStop, newPresses, plan, planHits } from '../src/games/backbeat/plan.ts';
 import { apply, newStage } from '../src/games/backbeat/stage.ts';
 
@@ -105,4 +105,96 @@ test('a gate pressed again after its next bar was booked still plays that bar', 
   expect(gateCatchUp(c, s, 0, 1, 1.97)).toEqual({ slot: 0, sound: 'c2', at: 2, offset: 2, length: 2, bar: 1 });
   expect(gateCatchUp(c, s, 0, 0, 1.97)).toBeNull(); // not booked yet: the normal booking does it
   expect(gateCatchUp(c, one(), 0, 1, 1.97)).toBeNull(); // not a gate
+});
+
+// Online: bars across a tempo handover, and Hits pressed by others at server-given times.
+import { planOn, remoteHits, type Remote } from '../src/games/backbeat/plan.ts';
+
+describe('planOn', () => {
+  const ready = () => true;
+  test('one clock: like plan, by time', () => {
+    const s = one();
+    const a = planOn(null, c, s, -Infinity, 1.9, new Set(), ready);
+    expect(a.segments).toEqual([{ slot: 0, sound: 'b1', at: 2, offset: 2, length: 2, bar: 1, bpm: 120 }]);
+    expect(planOn(null, c, s, a.bookedUntil, 1.95, new Set(), ready).segments).toEqual([]);
+  });
+
+  test('a clock moved by a few ms (new clock offset) books nothing twice', () => {
+    const s = one();
+    const a = planOn(null, c, s, -Infinity, 1.9, new Set(), ready);
+    expect(planOn(null, { start: 0.01, bpm: 120 }, s, a.bookedUntil, 1.95, new Set(), ready).segments).toEqual([]);
+    expect(planOn(null, { start: -0.01, bpm: 120 }, s, a.bookedUntil, 1.95, new Set(), ready).segments).toEqual([]);
+  });
+
+  test('the old tempo plays until the new one starts, and then only the new one', () => {
+    const s = one();
+    const old = { start: 0, bpm: 120 };
+    const cur = { start: 6, bpm: 60 }; // 4 s bars from 6 s
+    let r = planOn(old, cur, s, -Infinity, 3.95, new Set(), ready);
+    expect(r.segments.map((x) => [x.at, x.bpm])).toEqual([[4, 120]]);
+    r = planOn(old, cur, s, r.bookedUntil, 5.95, new Set(), ready);
+    expect(r.segments.map((x) => [x.at, x.bpm, x.bar])).toEqual([[6, 60, 0]]);
+    r = planOn(old, cur, s, r.bookedUntil, 9.95, new Set(), ready);
+    expect(r.segments.map((x) => [x.at, x.bpm])).toEqual([[10, 60]]);
+  });
+
+  test('sounds for the new tempo not ready yet: its bars wait, none are played late', () => {
+    const s = one();
+    const old = { start: 0, bpm: 120 };
+    const cur = { start: 6, bpm: 60 };
+    let r = planOn(old, cur, s, 4, 5.95, new Set(), (bpm) => bpm === 120);
+    expect(r.segments).toEqual([]);
+    r = planOn(old, cur, s, r.bookedUntil, 6.5, new Set(), ready);
+    expect(r.segments).toEqual([]);
+    r = planOn(old, cur, s, r.bookedUntil, 9.95, new Set(), ready);
+    expect(r.segments.map((x) => x.at)).toEqual([10]);
+  });
+});
+
+describe('remoteHits', () => {
+  const hitStage = () => {
+    const s = one();
+    apply(s, { t: 'mode', slot: 0, mode: 'hit' });
+    return s;
+  };
+  const at = (hits: { at: number }[]) => hits.map((h) => h.at);
+
+  test('a tap plays once on its beat, even when that beat is beyond the window', () => {
+    const held = new Map<number, Remote>([[0, { from: 2.5, until: 2.5 }]]);
+    expect(at(remoteHits(null, c, hitStage(), held, 1.0))).toEqual([2.5]);
+    expect(held.size).toBe(0);
+  });
+
+  test('a hold plays every beat until its end', () => {
+    const s = hitStage();
+    const held = new Map<number, Remote>([[0, { from: 2.5, until: null }]]);
+    expect(at(remoteHits(null, c, s, held, 2.4))).toEqual([2.5]);
+    expect(at(remoteHits(null, c, s, held, 2.45))).toEqual([]);
+    expect(at(remoteHits(null, c, s, held, 2.95))).toEqual([3]);
+    held.get(0)!.until = 3.5;
+    expect(at(remoteHits(null, c, s, held, 3.45))).toEqual([]);
+    expect(held.size).toBe(0);
+  });
+
+  test('a press that arrives late never plays in the past', () => {
+    const s = hitStage();
+    const held = new Map<number, Remote>([[0, { from: 1.0, until: null }]]);
+    expect(at(remoteHits(null, c, s, held, 1.3))).toEqual([]);
+    expect(at(remoteHits(null, c, s, held, 1.45))).toEqual([1.5]);
+  });
+
+  test('across a tempo handover the beats follow the tempo that is playing', () => {
+    const s = hitStage();
+    const held = new Map<number, Remote>([[0, { from: 3.5, until: null }]]);
+    const old = { start: 0, bpm: 120 };
+    const cur = { start: 4, bpm: 60 };
+    const got = [3.45, 3.95, 4.5, 4.95].flatMap((now) => at(remoteHits(old, cur, s, held, now)));
+    expect(got).toEqual([3.5, 4, 5]);
+  });
+
+  test('a character that is not a Hit any more is let go', () => {
+    const held = new Map<number, Remote>([[0, { from: 2.5, until: null }]]);
+    expect(remoteHits(null, c, one(), held, 2.4)).toEqual([]);
+    expect(held.size).toBe(0);
+  });
 });

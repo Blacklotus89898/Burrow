@@ -1,0 +1,97 @@
+import { expect, type Page, test } from '@playwright/test';
+import { freshServer, join_, visit } from './server.ts';
+
+freshServer();
+
+const bb = (p: Page, f: string, ...args: unknown[]) => p.evaluate(([f, args]) => structuredClone((window as any).backbeat[f as string](...(args as unknown[]))), [f, args] as const);
+
+/** Joins, opens Backbeat and starts its sound. */
+async function inBackbeat(p: Page, name: string) {
+  await join_(p, name);
+  await p.getByRole('button', { name: 'Play Backbeat' }).click();
+  await p.locator('.bb-start').click();
+  await expect(p.locator('.bb-start')).toBeHidden({ timeout: 8000 });
+  await expect.poll(() => bb(p, 'offset')).not.toBe(0); // synced with the room's clock
+}
+
+/** Every message from the server reaches this page 150 ms late, like a far friend on the VPN. */
+async function far(p: Page) {
+  await p.routeWebSocket(/.*/, (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((m) => setTimeout(() => ws.send(m), 150));
+    ws.onMessage((m) => setTimeout(() => server.send(m), 150));
+  });
+}
+
+test("a friend's character shows their name and cannot be changed by others", async ({ browser }) => {
+  const ana = await visit(browser);
+  const bo = await visit(browser);
+  await inBackbeat(ana, 'Ana');
+  await inBackbeat(bo, 'Bob');
+  await ana.keyboard.press('1');
+  await ana.locator('[data-sound="b1"]').click();
+  await expect(bo.locator('[data-slot="0"] .bb-owner')).toHaveText('Ana');
+  await expect(ana.locator('[data-slot="0"] .bb-owner')).toHaveText('you');
+  await bo.keyboard.press('1');
+  await bo.locator('[data-sound="b2"]').click();
+  await expect(bo.locator('.bb-say')).toContainText("That one is Ana's.");
+  expect((await bb(bo, 'stage')).slots[0].sound).toBe('b1');
+  await expect(bo.locator('.bb-letgo')).toBeHidden();
+  await ana.getByRole('button', { name: 'Let go' }).click();
+  await expect(bo.locator('[data-slot="0"] .bb-owner')).toHaveText('');
+  await bo.locator('[data-sound="b2"]').click();
+  await expect(ana.locator('[data-slot="0"] .bb-owner')).toHaveText('Bob');
+});
+
+test('a Hit pressed by one is heard by both on the same beat, with a far friend', async ({ browser }) => {
+  const ana = await visit(browser);
+  const bo = await visit(browser);
+  await far(bo);
+  await inBackbeat(ana, 'Ana');
+  await inBackbeat(bo, 'Bob');
+  await ana.keyboard.press('3');
+  await ana.locator('[data-sound="b1"]').click();
+  await ana.keyboard.press('Tab'); // Hit
+  await expect.poll(async () => (await bb(bo, 'stage')).slots[2].mode).toBe('hit');
+  await ana.keyboard.press('e');
+  const hits = async (p: Page) => {
+    const b = (await bb(p, 'booked')) as { kind: string; slot: number; at: number }[];
+    return Promise.all(b.filter((x) => x.kind === 'hit' && x.slot === 2).map((x) => bb(p, 'roomTime', x.at) as Promise<number>));
+  };
+  await expect.poll(async () => (await hits(bo)).length, { timeout: 5000 }).toBe(1);
+  await expect.poll(async () => (await hits(ana)).length).toBe(1);
+  const [a] = await hits(ana);
+  const [b] = await hits(bo);
+  expect(Math.abs(a - b)).toBeLessThan(0.02);
+});
+
+test('a new tempo from one friend switches both on the same bar', async ({ browser }) => {
+  const ana = await visit(browser);
+  const bo = await visit(browser);
+  await far(bo);
+  await inBackbeat(ana, 'Ana');
+  await inBackbeat(bo, 'Bob');
+  await bo.locator('.bb-tempo').fill('120');
+  await bo.locator('.bb-tempo').press('Enter');
+  await expect(ana.locator('.bb-say')).toContainText('Bob set the tempo to 120.');
+  const start = async (p: Page) => {
+    await expect.poll(async () => (await bb(p, 'clock'))?.bpm, { timeout: 5000 }).toBe(120);
+    return bb(p, 'roomTime', ((await bb(p, 'clock')) as { start: number }).start) as Promise<number>;
+  };
+  expect(Math.abs((await start(ana)) - (await start(bo)))).toBeLessThan(0.02);
+});
+
+test('back within 30 s after a reload: the same stage, and the characters are still yours', async ({ browser }) => {
+  const ana = await visit(browser);
+  const bo = await visit(browser);
+  await inBackbeat(ana, 'Ana');
+  await inBackbeat(bo, 'Bob');
+  await ana.keyboard.press('2');
+  await ana.locator('[data-sound="v1"]').click();
+  await expect(bo.locator('[data-slot="1"] .bb-owner')).toHaveText('Ana');
+  await ana.reload();
+  await expect(bo.locator('[data-slot="1"] .bb-owner')).toHaveText('Ana'); // kept while away
+  await inBackbeat(ana, 'Ana');
+  expect((await bb(ana, 'stage')).slots[1].sound).toBe('v1');
+  await expect(ana.locator('[data-slot="1"] .bb-owner')).toHaveText('you');
+});

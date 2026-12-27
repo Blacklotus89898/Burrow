@@ -7,7 +7,8 @@ import { apply, decode, SLOTS, type Stage } from './stage.ts';
 export type BackbeatMsg =
   | { t: 'stage'; stage: Stage; clock: Clock; oldClock: Clock | null; claims: Claims; by?: string; did?: 'tempo' | 'playing' | 'load' }
   | { t: 'pong'; c: number; s: number }
-  | { t: 'press'; slot: number; down: boolean; at: number };
+  | { t: 'press'; slot: number; down: boolean; at: number }
+  | { t: 'tick' };
 
 /** A lost connection keeps its characters this long (seconds). */
 export const KEEP_LOST = 30;
@@ -21,9 +22,11 @@ export class BackbeatRoom implements Room {
   private sends = new Map<string, Send>();
   private lost = new Map<string, number>();
   private presses = new Map<string, number[]>();
+  private ticked: number;
 
   constructor(private now: () => number = () => performance.now() / 1000) {
     this.o = newOnline(now());
+    this.ticked = now();
   }
 
   join(name: string, send: Send): void {
@@ -78,6 +81,10 @@ export class BackbeatRoom implements Room {
 
   step(): void {
     const now = this.now();
+    if (now - this.ticked >= 1) {
+      this.ticked = now;
+      for (const send of this.sends.values()) send({ t: 'tick' }); // the page counts 5 s of silence as a lost connection
+    }
     let freed = false;
     for (const [name, since] of this.lost)
       if (now - since > KEEP_LOST) {
