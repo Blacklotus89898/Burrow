@@ -1,10 +1,12 @@
 import type { OpenView } from '../view.ts';
 import { Player } from './audio.ts';
-import { barAt, barLength, BEATS, LOOP_BARS, TEMPO } from './beat.ts';
+import { barAt, barLength, BEATS, type Clock, LOOP_BARS, TEMPO } from './beat.ts';
+import { type Claims, slotOf } from './online.ts';
 import type { BackbeatMsg } from './room.ts';
 import { ROLES, type Role, SOUNDS, soundById } from './sounds.ts';
 import { audible, decode, encode, MODES, newStage, SLOTS, type Stage, type StageMsg } from './stage.ts';
 import { renderAll, renderHits } from './synth.ts';
+import { audioTime, offset, type Sample } from './sync.ts';
 import { visualMsg } from './visuals.ts';
 
 const PLAY_KEYS = 'qwertyui';
@@ -37,6 +39,7 @@ const PAGE = `
       <label>Tempo <input type="number" class="bb-tempo" min="${TEMPO.min}" max="${TEMPO.max}" step="1" /></label>
       <label>Save code <input class="bb-code" spellcheck="false" maxlength="200" /></label>
       <button type="button" class="bb-load">Load</button>
+      <button type="button" class="bb-letgo" hidden title="Free this character for somebody else">Let go</button>
       <button type="button" class="bb-visuals" hidden title="Bashboard in a second window, moving with the jam">Visuals</button>
       <button type="button" class="bb-mixbash" hidden aria-pressed="false" title="Bashboard's poster behind the stage, moving with the jam">Mix &amp; Bash</button>
       <p class="bb-say" role="status"></p>
@@ -52,11 +55,11 @@ function character(): string {
     <rect class="bb-body" x="14" y="22" width="52" height="78" rx="24" />
     <circle cx="31" cy="48" r="5" class="bb-eye" /><circle cx="49" cy="48" r="5" class="bb-eye" />
     <path class="bb-mouth" d="M30 66 Q40 74 50 66" />
-  </svg><span class="bb-name"></span><span class="bb-key"></span><span class="bb-mode"></span>`;
+  </svg><span class="bb-name"></span><span class="bb-key"></span><span class="bb-mode"></span><span class="bb-owner"></span>`;
 }
 
 /** The jam page: a stage of 8 characters and a tray of sounds. */
-export const openBackbeat: OpenView = (root) => {
+export const openBackbeat: OpenView = (root, me) => {
   root.innerHTML = PAGE;
   const $ = <T extends HTMLElement>(q: string) => root.querySelector(q) as T;
   const ended = new AbortController();
@@ -67,6 +70,16 @@ export const openBackbeat: OpenView = (root) => {
   let ctx: AudioContext | null = null;
   let player: Player | null = null;
   let frame = 0;
+  // Online, everyone plays one stage on the room's clock. Solo runs the same room in the page,
+  // but presses play here at once, as before.
+  const online = !new URLSearchParams(location.search).has('solo');
+  let claims: Claims = Array(SLOTS).fill(null);
+  let roomClock: Clock | null = null;
+  let roomOld: Clock | null = null;
+  let playFrom = -Infinity; // server time from which stage.playing holds
+  let samples: Sample[] = [];
+  let off = 0;
+  const mine = (slot: number) => !online || claims[slot] === null || claims[slot] === me;
 
   const chars = Array.from({ length: SLOTS }, (_, i) => {
     const b = document.createElement('button');
@@ -94,7 +107,27 @@ export const openBackbeat: OpenView = (root) => {
   }
 
   const say = (text: string) => ($('.bb-say').textContent = text);
-  const act = (m: StageMsg) => send?.(m);
+  const act = (m: StageMsg) => {
+    const slot = slotOf(m);
+    if (slot !== null && !mine(slot)) return say(`That one is ${claims[slot]}'s.`);
+    send?.(m);
+  };
+  /** The room's clocks on this page's audio clock. */
+  const toAudio = (t: number) => audioTime(t, off, performance.now() / 1000, ctx!.currentTime);
+  function follow(): void {
+    if (!player || !ctx || !roomClock || !samples.length) return;
+    const a = (c: Clock): Clock => ({ start: toAudio(c.start), bpm: c.bpm });
+    player.follow(roomOld && a(roomOld), a(roomClock), toAudio(playFrom));
+  }
+  const down = new Set<number>(); // characters this page holds down
+  /** A press on a Hit or Gate character: played here in solo, sent to the room online. */
+  function press(slot: number, isDown: boolean): void {
+    if (!mine(slot) || (!isDown && !down.has(slot))) return;
+    if (isDown) down.add(slot);
+    else down.delete(slot);
+    if (online) send?.({ t: 'press', slot, down: isDown });
+    else player?.press(slot, isDown);
+  }
 
   function draw(): void {
     chars.forEach((b, i) => {
@@ -111,6 +144,9 @@ export const openBackbeat: OpenView = (root) => {
       b.querySelector('.bb-name')!.textContent = sound?.name ?? 'empty';
       b.setAttribute('aria-label', `Character ${i + 1}: ${sound?.name ?? 'empty'}`);
       b.querySelector('.bb-mode')!.textContent = slot.mode === 'loop' ? '' : slot.mode === 'hit' ? 'H' : 'G';
+      const owner = online ? claims[i] : null;
+      b.querySelector('.bb-owner')!.textContent = owner === null ? '' : owner === me ? 'you' : owner;
+      b.classList.toggle('theirs', !mine(i));
       if (dragging?.slot !== i) {
         b.style.left = `${slot.x}%`;
         b.style.top = `${slot.y}%`;
@@ -119,6 +155,7 @@ export const openBackbeat: OpenView = (root) => {
     for (const b of root.querySelectorAll<HTMLButtonElement>('[data-mode]')) b.classList.toggle('chosen', stage.slots[selected].mode === b.dataset.mode);
     for (const b of root.querySelectorAll<HTMLButtonElement>('[data-sound]')) b.classList.toggle('used', stage.slots.some((s) => s.sound === b.dataset.sound));
     $('[data-act="playing"]').textContent = stage.playing ? 'Stop' : 'Start';
+    $('.bb-letgo').hidden = !online || claims[selected] !== me;
     const tempo = $<HTMLInputElement>('.bb-tempo');
     if (document.activeElement !== tempo) tempo.value = String(stage.bpm);
     const code = $<HTMLInputElement>('.bb-code');
@@ -148,10 +185,12 @@ export const openBackbeat: OpenView = (root) => {
     const cover = $('.bb-start');
     cover.textContent = 'Making sounds...';
     try {
-      const [buffers, hits] = await Promise.all([renderAll(stage.bpm, c.sampleRate), renderHits(c.sampleRate)]);
+      const bpm = roomClock?.bpm ?? stage.bpm;
+      const [buffers, hits] = await Promise.all([renderAll(bpm, c.sampleRate), renderHits(c.sampleRate)]);
       if (ended.signal.aborted) return;
-      player = new Player(c, buffers, hits);
-      player.run(() => stage, { start: Math.ceil((c.currentTime + 0.05) * 10) / 10, bpm: stage.bpm });
+      player = new Player(c, buffers, hits, bpm);
+      player.run(() => stage);
+      follow();
       cover.hidden = true;
       showBar();
     } catch {
@@ -177,7 +216,7 @@ export const openBackbeat: OpenView = (root) => {
   const holds = new Map<number, Held>();
   let dragging: { slot: number } | null = null;
   const letGo = (h: Held | undefined) => {
-    if (h?.pressing && h.slot !== undefined) player?.press(h.slot, false);
+    if (h?.pressing && h.slot !== undefined) press(h.slot, false);
     if (h) h.pressing = false;
   };
   root.addEventListener(
@@ -189,9 +228,9 @@ export const openBackbeat: OpenView = (root) => {
       if (!sound && slotText === undefined) return;
       const slot = slotText === undefined ? undefined : Number(slotText);
       const playsByHand = slot !== undefined && !!stage.slots[slot].sound && stage.slots[slot].mode !== 'loop';
-      const held: Held = { sound, slot, x: e.clientX, y: e.clientY, pressing: playsByHand && !!player };
+      const held: Held = { sound, slot, x: e.clientX, y: e.clientY, pressing: playsByHand && !!player && mine(slot!) };
       holds.set(e.pointerId, held);
-      if (held.pressing) player!.press(slot!, true);
+      if (held.pressing) press(slot!, true);
       if (slot !== undefined) {
         selected = slot;
         draw();
@@ -203,7 +242,7 @@ export const openBackbeat: OpenView = (root) => {
     'pointermove',
     (e) => {
       const held = holds.get(e.pointerId);
-      if (!held || held.slot === undefined || Math.hypot(e.clientX - held.x, e.clientY - held.y) <= 8) return;
+      if (!held || held.slot === undefined || !mine(held.slot) || Math.hypot(e.clientX - held.x, e.clientY - held.y) <= 8) return;
       letGo(held);
       dragging = { slot: held.slot };
       const p = stagePoint(e.clientX, e.clientY);
@@ -250,7 +289,14 @@ export const openBackbeat: OpenView = (root) => {
     },
     on,
   );
-  window.addEventListener('blur', () => player?.releaseAll(), on);
+  window.addEventListener(
+    'blur',
+    () => {
+      for (const slot of [...down]) press(slot, false);
+      player?.releaseAll();
+    },
+    on,
+  );
 
   // Enter or Space on a focused button: the keyboard way to pick a character and place a sound.
   root.addEventListener(
@@ -290,6 +336,7 @@ export const openBackbeat: OpenView = (root) => {
     },
     on,
   );
+  $('.bb-letgo').addEventListener('click', () => send?.({ t: 'letgo', slot: selected }), on);
   $('.bb-load').addEventListener(
     'click',
     () => {
@@ -315,7 +362,7 @@ export const openBackbeat: OpenView = (root) => {
         return;
       }
       if (k >= '1' && k <= '8') selected = Number(k) - 1;
-      else if (play >= 0 && stage.slots[play].mode !== 'loop') player.press(play, true);
+      else if (play >= 0 && stage.slots[play].mode !== 'loop') press(play, true);
       else if (play >= 0) act({ t: 'toggle', slot: play });
       else if (k === 'tab') cycleMode();
       else if (k === 'm') act({ t: 'mute', slot: selected });
@@ -429,7 +476,7 @@ export const openBackbeat: OpenView = (root) => {
     'keyup',
     (e) => {
       const play = e.key.length === 1 ? PLAY_KEYS.indexOf(e.key.toLowerCase()) : -1;
-      if (play >= 0) player?.press(play, false);
+      if (play >= 0) press(play, false);
     },
     on,
   );
@@ -441,20 +488,56 @@ export const openBackbeat: OpenView = (root) => {
       booked: () => player?.booked() ?? [],
       stops: () => player?.stops() ?? [],
       time: () => ctx?.currentTime ?? 0,
+      claims: () => claims,
+      offset: () => off,
+      clock: () => player?.now() ?? null,
+      /** An audio time on the room's clock, to compare two pages. */
+      roomTime: (t: number) => (ctx ? t - ctx.currentTime + performance.now() / 1000 + off : NaN),
     };
+
+  // Clock sync: a few pings when connected, then one every 10 s; the shortest round trip wins.
+  let pings = 0;
+  const ping = () => !ended.signal.aborted && send?.({ t: 'ping', c: performance.now() / 1000 });
+  ended.signal.addEventListener('abort', () => clearInterval(pings));
+  const SAY: Record<string, (by: string) => string> = {
+    tempo: (by) => `${by} set the tempo to ${stage.bpm}.`,
+    playing: (by) => `${by} ${stage.playing ? 'started' : 'stopped'} the band.`,
+    load: (by) => `${by} loaded a code.`,
+  };
 
   return {
     receive(m: BackbeatMsg) {
-      if (m.t !== 'stage') return;
+      if (m.t === 'pong') {
+        samples = [...samples, { sent: m.c, got: performance.now() / 1000, server: m.s }].slice(-10);
+        off = offset(samples);
+        return follow();
+      }
+      if (m.t === 'press') {
+        if (player && ctx && samples.length) player.remotePress(m.slot, m.down, toAudio(m.at));
+        return;
+      }
+      if (m.t !== 'stage') return; // tick: only says the connection is alive
       // A character that changes mode or sound while held is let go, so nothing keeps playing.
       m.stage.slots.forEach((x, i) => {
         if (x.mode !== stage.slots[i].mode || x.sound !== stage.slots[i].sound) player?.press(i, false);
       });
       stage = m.stage;
+      claims = m.claims;
+      roomClock = m.clock;
+      roomOld = m.oldClock;
+      playFrom = m.playFrom;
+      for (const slot of [...down]) if (!mine(slot)) down.delete(slot);
+      if (online && m.by && m.did && m.by !== me) say(SAY[m.did](m.by));
+      follow();
       draw();
     },
     connect(s) {
       send = s;
+      clearInterval(pings);
+      if (!s) return;
+      samples = []; // a new connection may take another path
+      for (let i = 0; i < 5; i++) setTimeout(ping, i * 150);
+      pings = window.setInterval(ping, 10_000);
     },
     stop() {
       ended.abort();

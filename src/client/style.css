@@ -468,6 +468,32 @@ body.out #game {
 .bb-char.solo .bb-name::after {
   content: ' (solo)';
 }
+.bb-owner {
+  /* online: who holds this character */
+  position: absolute;
+  bottom: -18px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 110%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: #12111f;
+  color: #f4efe1;
+}
+.bb-owner:empty {
+  display: none;
+}
+.bb-char.theirs {
+  cursor: not-allowed;
+}
+.bb-char.theirs .bb-owner {
+  background: var(--c);
+  color: #12111f;
+}
 .bb-key {
   position: absolute;
   top: 4px;

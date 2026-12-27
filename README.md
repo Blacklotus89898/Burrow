@@ -8,8 +8,9 @@ by the code.
 - **Short Fuse:** 4 players drop bombs and the last one left wins. Bots fill the free
   places. First to 3 round wins takes the match. Nothing is saved.
 - **Backbeat:** drop sounds on 8 characters and they loop in time, so you can jam. All
-  20 sounds are made by the code. For now every player has their own stage; a save
-  code keeps a mix. Design: `docs/superpowers/specs/2026-12-26-backbeat-design.md`.
+  20 sounds are made by the code. Everyone in Backbeat plays on one shared stage; a save
+  code keeps a mix. Design: `docs/superpowers/specs/2026-12-26-backbeat-design.md`, online:
+  `docs/superpowers/specs/2026-12-27-backbeat-online-design.md`.
 
 ## Play
 
@@ -65,6 +66,15 @@ BURROW_PASSWORD=choose-one npm start     # http://localhost:8080
 `burrow_players` counts everybody on the server, `arcade_people{game="..."}` the people
 in one game.
 
+**Together:** the arcade's Backbeat is one shared band. Touch a character (sound, place, mode,
+press) and it is yours: it shows your name to the others and only you can change it; **Let go**
+gives it back. Free characters keep looping. Tempo, play/stop and loading a save code are open to
+everyone, and a line says who did it; a code fills only free characters and your own. Tempo and
+play changes start on the next bar for everyone. A lost connection keeps its characters 30 s, so a
+reload gets them back. Each page measures its distance to the server's clock (5 pings at the
+start, then one every 10 s) and plays a press at the time the server gave it, 0.2 s ahead, so
+friends far away hear the same beat. The stage lives in the server's memory: a restart empties it.
+
 ## What is saved
 
 - `world.burrow`: the Burrow world. Saved every 30 s if something changed, and at a normal
@@ -74,6 +84,7 @@ in one game.
   start: move it away. Names of Burrow players come back from the world; names that were
   used only in Short Fuse are free again.
 - `world-before-arcade.burrow`: the world as it was before the names moved out of it.
+- Backbeat's shared stage is not saved: copy its save code to keep a mix.
 
 A player lost their browser data? `node dist/release-name.mjs <name>` (in the
 image: `/nodejs/bin/node /app/release-name.mjs <name>`) frees the name. Position
