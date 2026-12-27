@@ -24,5 +24,5 @@ export function barStart(c: Clock, bar: number): number {
 
 /** The first bar that starts at t or later. */
 export function nextBar(c: Clock, t: number): number {
-  return Math.ceil((t - c.start) / barLength(c.bpm) - EPSILON);
+  return Math.ceil((t - c.start) / barLength(c.bpm) - EPSILON) + 0; // + 0 turns -0 into 0
 }
