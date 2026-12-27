@@ -38,6 +38,7 @@ const PAGE = `
       <label>Save code <input class="bb-code" spellcheck="false" maxlength="200" /></label>
       <button type="button" class="bb-load">Load</button>
       <button type="button" class="bb-visuals" hidden title="Bashboard in a second window, moving with the jam">Visuals</button>
+      <button type="button" class="bb-mixbash" hidden aria-pressed="false" title="Bashboard's poster behind the stage, moving with the jam">Mix &amp; Bash</button>
       <p class="bb-say" role="status"></p>
       <p class="bb-keys"><b>1-8</b> pick &nbsp; <b>Q-I</b> play &nbsp; <b>Tab</b> mode &nbsp; <b>M</b> mute &nbsp; <b>S</b> solo &nbsp; <b>Space</b> stop/start</p>
     </div>
@@ -327,10 +328,12 @@ export const openBackbeat: OpenView = (root) => {
     on,
   );
 
-  // Visuals: Bashboard in a second window follows the jam (Bashboard ADR 0003). The address comes from
-  // the server's BURROW_VISUALS_URL; in development only, from ?visuals= for the tests.
+  // Visuals: Bashboard in a second window follows the jam (Bashboard ADR 0003). Mix & Bash: its bare
+  // poster in a frame behind the stage. The address comes from the server's BURROW_VISUALS_URL; in
+  // development only, from ?visuals= for the tests. One timer sends to whichever is showing.
   let visuals: { url: string; origin: string } | null = null;
   let shown: Window | null = null;
+  let framed: HTMLIFrameElement | null = null;
   let sending = 0;
   const useVisuals = (text: unknown) => {
     try {
@@ -338,6 +341,7 @@ export const openBackbeat: OpenView = (root) => {
       if (u.protocol !== 'http:' && u.protocol !== 'https:') return;
       visuals = { url: (u.origin + u.pathname).replace(/\/+$/, ''), origin: u.origin };
       $('.bb-visuals').hidden = false;
+      $('.bb-mixbash').hidden = false;
     } catch {
       // not an address: no button
     }
@@ -354,19 +358,48 @@ export const openBackbeat: OpenView = (root) => {
     sending = 0;
   };
   ended.signal.addEventListener('abort', stopSending);
+  const targets = (): Window[] =>
+    [shown && !shown.closed ? shown : null, framed?.contentWindow ?? null].filter((w): w is Window => !!w);
+  const startSending = () => {
+    if (sending || !visuals) return;
+    const to = visuals.origin;
+    sending = window.setInterval(() => {
+      const all = targets();
+      if (!all.length) return stopSending();
+      if (!player || !ctx) return; // nothing to follow until the sound starts
+      const m = visualMsg(player.now(), stage.playing, ctx.currentTime, player.levels());
+      for (const w of all) w.postMessage(m, to);
+    }, 33);
+  };
   $('.bb-visuals').addEventListener(
     'click',
     () => {
       if (!visuals) return;
       if (shown && !shown.closed) return void shown.focus(); // opening again would reload it
       shown = window.open(visuals.url + '/embed', 'backbeat-visuals', 'popup,width=960,height=640'); // a window, not a tab: both stay in view
-      if (sending || !shown) return;
-      const to = visuals.origin;
-      sending = window.setInterval(() => {
-        if (!shown || shown.closed) return stopSending();
-        if (!player || !ctx) return; // nothing to follow until the sound starts
-        shown.postMessage(visualMsg(player.now(), stage.playing, ctx.currentTime, player.levels()), to);
-      }, 33);
+      if (shown) startSending();
+    },
+    on,
+  );
+  $('.bb-mixbash').addEventListener(
+    'click',
+    () => {
+      if (!visuals) return;
+      const button = $('.bb-mixbash');
+      if (framed) {
+        framed.remove();
+        framed = null;
+      } else {
+        framed = document.createElement('iframe');
+        framed.className = 'bb-poster';
+        framed.src = visuals.url + '/embed?bare';
+        framed.tabIndex = -1;
+        framed.title = 'Bashboard poster';
+        framed.setAttribute('aria-hidden', 'true');
+        $('.bb-stage').prepend(framed);
+        startSending();
+      }
+      button.setAttribute('aria-pressed', String(!!framed));
     },
     on,
   );

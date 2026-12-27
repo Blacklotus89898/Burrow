@@ -228,3 +228,60 @@ test('sending stops when the Visuals window is closed', async ({ page }) => {
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => (window as any).opened[0].got.length)).toBeLessThanOrEqual(n + 1);
 });
+
+/** Bashboard's bare poster, faked: a page in the frame that keeps what it is sent. */
+async function withFakePoster(page: Page) {
+  await page.route('**/fake/embed*', (r) =>
+    r.fulfill({ contentType: 'text/html', body: '<!doctype html><body>poster<script>window.got=[];addEventListener("message",e=>got.push({data:e.data,origin:e.origin}))</script>' }),
+  );
+  await page.goto('/?solo=1&game=backbeat&debug&visuals=http://127.0.0.1:5199/fake');
+}
+const poster = (page: Page) => page.frameLocator('.bb-poster');
+
+test('no Mix & Bash button without a Bashboard address', async ({ page }) => {
+  await ready(page);
+  await expect(page.getByRole('button', { name: 'Mix & Bash' })).toHaveCount(0);
+});
+
+test('Mix & Bash puts the poster behind the stage and sends it the jam', async ({ page }) => {
+  await withFakePoster(page);
+  await ready(page);
+  const button = page.getByRole('button', { name: 'Mix & Bash' });
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  const frame = page.locator('.bb-poster');
+  await expect(frame).toHaveCount(1);
+  await expect(frame).toHaveAttribute('src', 'http://127.0.0.1:5199/fake/embed?bare');
+  expect(await frame.evaluate((f) => getComputedStyle(f).pointerEvents)).toBe('none');
+  await expect(poster(page).locator('body')).toContainText('poster');
+  const got = () => page.frame({ url: /fake\/embed/ })!.evaluate(() => structuredClone((window as any).got));
+  await expect.poll(async () => (await got()).length).toBeGreaterThan(5);
+  const g = (await got())[0];
+  expect(g.data).toMatchObject({ type: 'backbeat', v: 1 });
+  expect(g.origin).toBe('http://127.0.0.1:5199');
+});
+
+test('toggling Mix & Bash leaves at most one poster', async ({ page }) => {
+  await withFakePoster(page);
+  await ready(page);
+  const button = page.getByRole('button', { name: 'Mix & Bash' });
+  for (let i = 0; i < 3; i++) await button.click();
+  await expect(page.locator('.bb-poster')).toHaveCount(1);
+  await button.click();
+  await expect(page.locator('.bb-poster')).toHaveCount(0);
+  await expect(button).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('a character can still be dragged over the poster', async ({ page }) => {
+  await withFakePoster(page);
+  await ready(page);
+  await page.getByRole('button', { name: 'Mix & Bash' }).click();
+  await expect(page.locator('.bb-poster')).toHaveCount(1);
+  const ch = (await page.locator('[data-slot="0"]').boundingBox())!;
+  const st = (await page.locator('.bb-stage').boundingBox())!;
+  await page.mouse.move(ch.x + ch.width / 2, ch.y + ch.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(st.x + st.width * 0.5, st.y + st.height * 0.55, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(async () => (await stage(page)).slots[0].x).toBeGreaterThan(40);
+});

@@ -39,6 +39,10 @@ poster moves with the jam: Backbeat sends it the beat, the tempo and how loud ea
 30 times a second, to that address only. Bashboard must list the arcade's address in its
 `GAME_ORIGINS`. No sound is sent.
 
+**Mix & Bash** puts Bashboard's poster behind the stage in the same tab, moving with the jam; the
+characters stay on top and playable. Bashboard must list the arcade's address in its
+`FRAME_ANCESTORS` too.
+
 ## Run
 
 ```sh
