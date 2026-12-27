@@ -176,7 +176,9 @@ async function withFakeVisuals(page: Page) {
   await page.addInitScript(() => {
     const w = window as any;
     w.opened = [];
-    window.open = ((url: string, name: string) => {
+    w.opens = [];
+    window.open = ((url: string, name: string, features: string) => {
+      w.opens.push({ url, name, features });
       let win = w.opened.find((o: any) => o.name === name && !o.closed);
       if (!win) {
         win = { url, name, closed: false, got: [] as unknown[], postMessage(m: unknown, origin: string) { this.got.push({ m, origin }); }, focus() {} };
@@ -195,11 +197,17 @@ test('Visuals sends the jam to one window, at its exact address', async ({ page 
   await page.getByRole('button', { name: 'Visuals' }).click();
   await page.getByRole('button', { name: 'Visuals' }).click();
   await expect.poll(() => page.evaluate(() => (window as any).opened[0].got.length)).toBeGreaterThan(30);
+  // the sound starts on the next bar, and then its loudness shows
+  await expect
+    .poll(() => page.evaluate(() => (window as any).opened[0].got.some((g: any) => g.m.level.beats > 0)), { timeout: 8000 })
+    .toBe(true);
   const r = await page.evaluate(() => {
     const w = (window as any).opened;
-    return { windows: w.length, url: w[0].url, got: structuredClone(w[0].got) as { m: any; origin: string }[] };
+    return { windows: w.length, opens: structuredClone((window as any).opens), url: w[0].url, got: structuredClone(w[0].got) as { m: any; origin: string }[] };
   });
   expect(r.windows).toBe(1);
+  expect(r.opens.length).toBe(1); // a second click only brings the window forward: no reload
+  expect(r.opens[0].features).toContain('popup');
   expect(r.url).toBe('http://127.0.0.1:5199/fake/embed');
   expect(new Set(r.got.map((g) => g.origin))).toEqual(new Set(['http://127.0.0.1:5199']));
   expect(r.got[0].m).toMatchObject({ type: 'backbeat', v: 1 });

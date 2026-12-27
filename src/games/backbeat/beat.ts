@@ -2,6 +2,11 @@
 export const BEATS = 4;
 /** Every loop is this many bars long. */
 export const LOOP_BARS = 2;
+/** After a tempo change, bars booked at the old tempo still play until the new clock starts. */
+export function clockAt(prev: Clock | null, cur: Clock, now: number): Clock {
+  return prev && now < cur.start ? prev : cur;
+}
+
 export const TEMPO = { min: 70, max: 140, start: 100 } as const;
 
 /** When bar 0 starts and how fast it goes. Seconds on whatever clock the caller uses. */

@@ -1,4 +1,4 @@
-import { barStart, type Clock, nextBar } from './beat.ts';
+import { barStart, type Clock, clockAt, nextBar } from './beat.ts';
 import { placeSound } from './place.ts';
 import { AHEAD, gateCatchUp, gateStop, type Hit, newPresses, plan, planHits, type Segment } from './plan.ts';
 import { ROLES, type Role, soundById } from './sounds.ts';
@@ -30,6 +30,7 @@ export class Player {
   private recent: Booked[] = [];
   private stopped: { slot: number; at: number }[] = [];
   private clock: Clock | null = null;
+  private oldClock: Clock | null = null; // heard until the new tempo's first bar
   private rendering = false;
   private presses = newPresses();
   private gates = new Set<number>();
@@ -93,7 +94,7 @@ export class Player {
 
   /** The clock bars are counted on, for drawing. */
   now(): Clock | null {
-    return this.clock;
+    return this.clock && clockAt(this.oldClock, this.clock, this.ctx.currentTime);
   }
 
   booked(): Booked[] {
@@ -212,6 +213,7 @@ export class Player {
       this.buffers = await renderAll(bpm, this.ctx.sampleRate);
       const old = this.clock!;
       const start = barStart(old, nextBar(old, this.ctx.currentTime + AHEAD));
+      this.oldClock = clockAt(this.oldClock, old, this.ctx.currentTime);
       this.clock = { start, bpm };
       this.bookedBar = -Infinity;
       this.presses.last.clear(); // beat numbers start again on the new clock

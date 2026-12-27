@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { barAt, barLength, barStart, beatLength, beatStart, chordAtBeat, nextBar, nextBeat } from '../src/games/backbeat/beat.ts';
+import { clockAt, barAt, barLength, barStart, beatLength, beatStart, chordAtBeat, nextBar, nextBeat } from '../src/games/backbeat/beat.ts';
 import { ROLES, SOUNDS, soundById } from '../src/games/backbeat/sounds.ts';
 
 test('bar length at 100 bpm is 2.4 s', () => expect(barLength(100)).toBeCloseTo(2.4));
@@ -35,4 +35,12 @@ test('beats and chords', () => {
   expect(Object.is(nextBeat(c, -0.0000001), 0)).toBe(true);
   expect(beatStart(c, 3)).toBeCloseTo(1.5);
   expect([0, 1, 2, 3, 6, 7, 8, -1].map(chordAtBeat)).toEqual([0, 0, 1, 1, 3, 3, 0, 3]);
+});
+
+test('until a new tempo starts, the clock heard is still the old one', () => {
+  const old = { start: 0, bpm: 100 };
+  const fresh = { start: 12, bpm: 140 };
+  expect(clockAt(old, fresh, 11.9)).toBe(old);
+  expect(clockAt(old, fresh, 12)).toBe(fresh);
+  expect(clockAt(null, fresh, 3)).toBe(fresh);
 });

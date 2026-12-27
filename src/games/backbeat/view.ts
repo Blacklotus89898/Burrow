@@ -358,8 +358,8 @@ export const openBackbeat: OpenView = (root) => {
     'click',
     () => {
       if (!visuals) return;
-      shown = window.open(visuals.url + '/embed', 'backbeat-visuals'); // the same name reuses one window
-      shown?.focus();
+      if (shown && !shown.closed) return void shown.focus(); // opening again would reload it
+      shown = window.open(visuals.url + '/embed', 'backbeat-visuals', 'popup,width=960,height=640'); // a window, not a tab: both stay in view
       if (sending || !shown) return;
       const to = visuals.origin;
       sending = window.setInterval(() => {
