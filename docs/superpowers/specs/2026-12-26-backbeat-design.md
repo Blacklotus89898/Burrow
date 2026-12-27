@@ -1,6 +1,6 @@
 # Backbeat: a live jam game in the arcade
 
-Status: draft for the owner, 2026-12-26. "Backbeat" is a working name.
+Status: for the owner's approval, 2026-12-26. "Backbeat" is a working name.
 
 ## Intent
 
@@ -18,8 +18,10 @@ them**. The live mix can also drive **Bashboard**, so its visuals move with the 
 - Solo jam in the browser, no server needed, that always sounds in time.
 - Band stage: drag characters to a spot. The spot changes how they sound (left/right = pan,
   front/back = louder and drier / softer with more room).
-- Per character: **Loop** (default, like Incredibox) or **Hand** (plays only when its key is
-  pressed or it is tapped, on the next beat). Mute and solo.
+- Per character, three modes (the owner chose "both"): **Loop** (default, like Incredibox:
+  plays by itself), **Hit** (each press plays the sound's short hit on the next beat; holding
+  repeats it every beat, like an instrument) and **Gate** (the full loop plays only while the
+  key is held, like a DJ dropping a part in and out). Mute and solo.
 - Keys for live play, and pointer/touch for the same actions.
 - A link to Bashboard: its visuals follow the jam's beats, bars and active roles.
 - Later, in the arcade: a shared stage (everyone plays some characters) and a compare round
@@ -57,17 +59,20 @@ them**. The live mix can also drive **Bashboard**, so its visuals move with the 
  │   [Bass]                         [Chords]                                               │
  │            [Voice 1]       [Voice 2]       [Lead]    front row: louder, drier            │
  └──────────────────────────────────────────────────────────────────────────────────────────┘
-  bar 3 of 4  ●○○○   tempo 100      [Loop|Hand] [Mute] [Solo] on the selected character
+  bar 3 of 4  ●○○○   tempo 100      [Loop|Hit|Gate] [Mute] [Solo] on the selected character
   ┌ sound tray: Beats ▸ ■ ■ ■ ■ ■   Bass ▸ ■ ■ ■ ■ ■   Chords ▸ ■ ■ ■ ■ ■   Voices ▸ ■ ■ ■ ■ ■ ┐
 ```
 
 - 8 characters, each empty until a sound is dropped on it (drag from the tray, or select a
   character and tap a sound). Dropping another sound replaces it; dragging it off empties it.
-- 20 sounds in 4 roles (beats, bass, chords, voices), 5 each. Each loop is 2 bars of 4/4.
-- Changes take effect on the next bar; Hand triggers on the next beat. A small beat light
+- 20 sounds in 4 roles (beats, bass, chords, voices), 5 each. Each sound has a loop (2 bars
+  of 4/4) and a matching hit (one short sound: drum hit, bass note, chord stab, vocal "hey").
+- Changes and Gate starts take effect on the next bar (a Gate stops on the next beat after the
+  key is let go, so a part can be dropped out quickly); Hits land on the next beat. A small beat light
   shows when that will be.
-- Keys: `1`–`8` select a character; `Q W E R T Y U I` play the 8 characters by hand (or
-  toggle Loop ones on/off); `M` mute, `S` solo, `Space` stop/start all.
+- Keys: `1`–`8` select a character; `Q W E R T Y U I` play the 8 characters (Hit or Gate),
+  or toggle Loop ones on/off; `Tab` cycles the selected character's mode; `M` mute, `S` solo,
+  `Space` stop/start all.
 - A secret bonus: certain sets of sounds together unlock a short extra part (like Incredibox's
   bonuses, with our own content). Builder may defer it to a later PR.
 
@@ -96,7 +101,7 @@ Burrow and must learn to open any game.
 **Online, shared stage (later).** One room per session, up to the arcade's 8 people. The
 server owns the stage state and the clock. Browsers learn the offset to the server clock with
 a few pings, then schedule on server time. A player claims a character before playing it; a
-claim is freed when they leave. A Hand trigger goes to the server, which picks the next beat
+claim is freed when they leave. A Hit or Gate press goes to the server, which picks the next beat
 at least 200 ms ahead and tells everyone, so every player hears it at the same beat. The
 player who pressed hears it on that same beat (no instant local sound), so all sound the same.
 
@@ -127,7 +132,7 @@ room only.
 
 1. Solo jam: sounds, scheduler, 8 characters, tray, Loop mode, mute/solo, keys, save code.
    The owner tries it.
-2. Band stage: drag to positions (pan/room), Hand mode with on-beat triggers.
+2. Band stage: drag to positions (pan/room), Hit and Gate modes with their hits.
 3. Bashboard link (Bashboard repo PR + small Backbeat side).
 4. Online shared stage in the arcade, then a test with a friend over the VPN.
 5. Compare round with voting.
@@ -135,11 +140,11 @@ room only.
 ## How we know it works
 
 - Beat math as unit tests: next bar/beat for times around boundaries, tempo changes between
-  sessions, Hand trigger lands on the correct beat.
+  sessions, a Hit lands on the correct beat, a Gate starts on a bar and stops on a beat.
 - The scheduler books the right sound times over a simulated 10 minutes with a jittery timer
   (no drift, no gaps, no doubles).
 - e2e: solo page loads, drop a sound, it plays (audio clock moves, sound booked on a bar).
-- Online: two browsers with 150 ms extra delay get the same beat number for a Hand trigger,
+- Online: two browsers with 150 ms extra delay get the same beat number for a Hit,
   and the same stage after a reconnect.
 - The arcade's load test still passes with a Backbeat room open.
 - By ear: the owner jams 10 minutes solo, and later with a friend over the VPN.
@@ -147,7 +152,7 @@ room only.
 ## My calls, easy to change
 
 - Name "Backbeat"; 8 characters; 20 sounds in 4 roles; 2-bar loops; tempo 100.
-- Keys as above; changes on the next bar, Hand on the next beat; 200 ms online margin.
+- Keys as above; changes and Gate starts on the next bar, Gate stops and Hits on the next beat; 200 ms online margin.
 - What a spot does (pan + loudness/room); the look of the characters (simple shapes, a colour
   per role, they bob and light up when playing).
 - Compare round: 3 minutes, 8 bars each, one vote, no voting for yourself.
