@@ -76,3 +76,92 @@ test('a sound can be placed with the keyboard', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect.poll(async () => (await stage(page)).slots[3].sound).toBe('v2');
 });
+
+async function ready(page: Page) {
+  await page.mouse.click(640, 360);
+  await expect(page.locator('.bb-start')).toBeHidden({ timeout: 8000 });
+}
+const booked = (page: Page) => page.evaluate(() => structuredClone((window as any).backbeat.booked()));
+
+test('Tab makes a hit character; Q plays one hit on a beat', async ({ page }) => {
+  await ready(page);
+  await page.keyboard.press('1');
+  await page.locator('[data-sound="b4"]').click();
+  await page.keyboard.press('Tab');
+  await expect.poll(async () => (await stage(page)).slots[0].mode).toBe('hit');
+  await page.keyboard.press('q');
+  await expect.poll(async () => (await booked(page)).filter((x: any) => x.kind === 'hit').length).toBe(1);
+});
+
+test('a gate plays while held and stops after release', async ({ page }) => {
+  await ready(page);
+  await page.keyboard.press('2');
+  await page.locator('[data-sound="c1"]').click();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect.poll(async () => (await stage(page)).slots[1].mode).toBe('gate');
+  await page.keyboard.down('w');
+  await expect.poll(async () => (await booked(page)).filter((x: any) => x.slot === 1).length, { timeout: 8000 }).toBeGreaterThan(0);
+  await page.keyboard.up('w');
+  await expect.poll(() => page.evaluate(() => (window as any).backbeat.stops().length)).toBe(1);
+});
+
+test('drag a character to a new place on the stage', async ({ page }) => {
+  await ready(page);
+  const ch = (await page.locator('[data-slot="0"]').boundingBox())!;
+  const st = (await page.locator('.bb-stage').boundingBox())!;
+  await page.mouse.move(ch.x + ch.width / 2, ch.y + ch.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(st.x + st.width * 0.9, st.y + st.height * 0.9, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(async () => (await stage(page)).slots[0].x).toBeGreaterThan(70);
+  expect((await stage(page)).slots[0].y).toBeGreaterThan(70);
+});
+
+async function gateOn(page: Page, slot: number, sound: string) {
+  await page.keyboard.press(String(slot + 1));
+  await page.locator(`[data-sound="${sound}"]`).click();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect.poll(async () => (await stage(page)).slots[slot].mode).toBe('gate');
+}
+
+test('two fingers on two gate characters: each lift releases its own', async ({ page }) => {
+  await ready(page);
+  await gateOn(page, 0, 'c1');
+  await gateOn(page, 1, 'l1');
+  await page.evaluate(() => {
+    const at = (slot: number) => document.querySelector(`[data-slot="${slot}"]`)!.getBoundingClientRect();
+    const fire = (type: string, id: number, slot: number) => {
+      const r = at(slot);
+      const target = type === 'pointerdown' ? document.querySelector(`[data-slot="${slot}"]`)! : window;
+      target.dispatchEvent(new PointerEvent(type, { pointerId: id, bubbles: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, pointerType: 'touch', isPrimary: id === 1 }));
+    };
+    fire('pointerdown', 1, 0);
+    fire('pointerdown', 2, 1);
+    fire('pointerup', 1, 0);
+    fire('pointerup', 2, 1);
+  });
+  await expect.poll(() => page.evaluate(() => (window as any).backbeat.stops().map((s: any) => s.slot).sort())).toEqual([0, 1]);
+});
+
+test('Tab still moves focus between controls; after a mouse click it changes the mode', async ({ page }) => {
+  await ready(page);
+  await page.locator('[data-sound="b1"]').click(); // onto character 1
+  await page.keyboard.press('Tab');
+  await expect.poll(async () => (await stage(page)).slots[0].mode).toBe('hit');
+  await page.getByRole('button', { name: 'Load' }).focus();
+  await page.keyboard.press('Tab');
+  expect((await stage(page)).slots[0].mode).toBe('hit');
+  expect(await page.evaluate(() => document.activeElement?.textContent)).not.toBe('Load');
+});
+
+test('holding a key on a loop character toggles it once', async ({ page }) => {
+  await ready(page);
+  await page.keyboard.press('1');
+  await page.locator('[data-sound="l2"]').click();
+  await page.keyboard.down('q');
+  await page.keyboard.down('q'); // a key repeat
+  await page.keyboard.up('q');
+  await expect.poll(async () => (await stage(page)).slots[0].on).toBe(false);
+});

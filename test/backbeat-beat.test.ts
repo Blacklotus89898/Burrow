@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { barAt, barLength, barStart, nextBar } from '../src/games/backbeat/beat.ts';
+import { barAt, barLength, barStart, beatLength, beatStart, chordAtBeat, nextBar, nextBeat } from '../src/games/backbeat/beat.ts';
 import { ROLES, SOUNDS, soundById } from '../src/games/backbeat/sounds.ts';
 
 test('bar length at 100 bpm is 2.4 s', () => expect(barLength(100)).toBeCloseTo(2.4));
@@ -25,4 +25,14 @@ test('20 sounds, 5 per role, unique ids', () => {
   expect(new Set(SOUNDS.map((s) => s.id)).size).toBe(20);
   expect(soundById('v3')?.role).toBe('voices');
   expect(soundById('nope')).toBeUndefined();
+});
+
+test('beats and chords', () => {
+  const c = { start: 0, bpm: 120 }; // 0.5 s beats
+  expect(beatLength(120)).toBeCloseTo(0.5);
+  expect(nextBeat(c, 1)).toBe(2);
+  expect(nextBeat(c, 1.01)).toBe(3);
+  expect(Object.is(nextBeat(c, -0.0000001), 0)).toBe(true);
+  expect(beatStart(c, 3)).toBeCloseTo(1.5);
+  expect([0, 1, 2, 3, 6, 7, 8, -1].map(chordAtBeat)).toEqual([0, 0, 1, 1, 3, 3, 0, 3]);
 });

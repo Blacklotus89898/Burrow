@@ -169,3 +169,65 @@ export async function renderAll(bpm: number, sampleRate = 44100): Promise<Map<st
   );
   return out;
 }
+
+const HIT_LENGTH = 0.8; // s
+
+/** One note of each sound's character, for Hit mode. chord: 0..3 (Am F C G). */
+const HITS: Record<string, (k: Kit, chord: number) => void> = {
+  b1: (k) => kick(k, 0, 0.75),
+  b2: (k) => hiss(k, 0, 0.3, 0.3, 'highpass', 7000),
+  b3: (k) => tone(k, 'square', 1900, 0, 0.25, 0.001, 0, 0.05),
+  b4: (k) => {
+    for (const d of [0, 0.012, 0.024]) hiss(k, d, 0.45, 0.14, 'bandpass', 1500, 0.8);
+    tone(k, 'triangle', 190, 0, 0.3, 0.001, 0, 0.08);
+  },
+  b5: (k) => tone(k, 'sine', 170, 0, 0.45, 0.002, 0, 0.3),
+  l1: (k, c) => tone(k, 'triangle', hz(ROOTS[c]), 0, 0.5, 0.01, 0.3, 0.2, lowpass(k, 400)),
+  l2: (k, c) => tone(k, 'square', hz(ROOTS[c] + 12), 0, 0.25, 0.005, 0.12, 0.08, lowpass(k, 700, 4)),
+  l3: (k, c) => tone(k, 'triangle', hz(ROOTS[c]), 0, 0.45, 0.01, 0.25, 0.15, lowpass(k, 900)),
+  l4: (k, c) => {
+    const f = lowpass(k, 300, 8);
+    f.frequency.setValueAtTime(300, 0);
+    f.frequency.exponentialRampToValueAtTime(1800, 0.06);
+    f.frequency.exponentialRampToValueAtTime(250, 0.35);
+    tone(k, 'sawtooth', hz(ROOTS[c]), 0, 0.3, 0.005, 0.2, 0.1, f);
+  },
+  l5: (k, c) => tone(k, 'sawtooth', hz(ROOTS[c]), 0, 0.3, 0.003, 0.08, 0.05, lowpass(k, 500, 2)),
+  c1: (k, c) => CHORDS[c].forEach((n) => [-8, 8].forEach((d) => tone(k, 'sawtooth', hz(n), 0, 0.06, 0.03, 0.3, 0.35, lowpass(k, 1400), d))),
+  c2: (k, c) => tone(k, 'triangle', hz(CHORDS[c][0] + 12), 0, 0.3, 0.002, 0, 0.5),
+  c3: (k, c) => CHORDS[c].forEach((n) => tone(k, 'square', hz(n), 0, 0.06, 0.005, 0.15, 0.1, lowpass(k, 2200))),
+  c4: (k, c) => CHORDS[c].forEach((n, i) => tone(k, 'sine', hz(n + 24), i * 0.04, 0.15, 0.002, 0, 0.3)),
+  c5: (k, c) => CHORDS[c].forEach((n) => tone(k, 'triangle', hz(n + 12), 0, 0.12, 0.08, 0.2, 0.4)),
+  v1: (k, c) => sing(k, CHORDS[c][1] + 12, 0, 0.5, 'oo', 1),
+  v2: (k, c) => sing(k, CHORDS[c][2], 0, 0.5, 'ah', 0.8),
+  v3: (k, c) => {
+    hiss(k, 0, 0.15, 0.05, 'bandpass', 2500, 1);
+    sing(k, CHORDS[c][1], 0.02, 0.3, 'eh', 1.3);
+  },
+  v4: (k, c) => sing(k, CHORDS[c][0], 0, 0.5, 'mm', 0.6),
+  v5: (k, c) => CHORDS[c].forEach((n) => sing(k, n, 0, 0.6, 'ah', 0.3)),
+};
+
+/** Renders each sound's hit on each of the 4 chords. Key: `${soundId}:${chord}`. */
+export async function renderHits(sampleRate = 44100): Promise<Map<string, AudioBuffer>> {
+  const out = new Map<string, AudioBuffer>();
+  const jobs: Promise<void>[] = [];
+  for (const s of SOUNDS)
+    for (let chord = 0; chord < CHORDS.length; chord++) {
+      // Drums sound the same on every chord: render once, store under all 4 keys.
+      if (s.role === 'beats' && chord > 0) continue;
+      jobs.push(
+        (async () => {
+          const ctx = new OfflineAudioContext(2, Math.ceil(HIT_LENGTH * sampleRate), sampleRate);
+          const noise = ctx.createBuffer(1, sampleRate, sampleRate);
+          const d = noise.getChannelData(0);
+          for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+          HITS[s.id]({ ctx, out: ctx.destination, step: 0, noise }, chord);
+          const buffer = await ctx.startRendering();
+          for (let c = chord; c < (s.role === 'beats' ? CHORDS.length : chord + 1); c++) out.set(`${s.id}:${c}`, buffer);
+        })(),
+      );
+    }
+  await Promise.all(jobs);
+  return out;
+}

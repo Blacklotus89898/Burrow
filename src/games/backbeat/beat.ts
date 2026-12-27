@@ -26,3 +26,22 @@ export function barStart(c: Clock, bar: number): number {
 export function nextBar(c: Clock, t: number): number {
   return Math.ceil((t - c.start) / barLength(c.bpm) - EPSILON) + 0; // + 0 turns -0 into 0
 }
+
+export function beatLength(bpm: number): number {
+  return 60 / bpm;
+}
+
+export function beatStart(c: Clock, beat: number): number {
+  return c.start + beat * beatLength(c.bpm);
+}
+
+/** The first beat that starts at t or later. */
+export function nextBeat(c: Clock, t: number): number {
+  return Math.ceil((t - c.start) / beatLength(c.bpm) - EPSILON) + 0; // + 0 turns -0 into 0
+}
+
+/** Which of the loop's 4 chords (Am F C G, 2 beats each) sounds on a beat. */
+export function chordAtBeat(beat: number): number {
+  const inLoop = ((beat % (BEATS * LOOP_BARS)) + BEATS * LOOP_BARS) % (BEATS * LOOP_BARS);
+  return Math.floor(inLoop / 2);
+}
