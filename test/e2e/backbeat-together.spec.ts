@@ -118,3 +118,12 @@ test("Solo is your own: it silences the others on your page only, and works on a
   await expect.poll(async () => (await bb(ana, 'stage')).slots[0].sound).toBe('b2');
   expect((await bb(ana, 'stage')).slots[1].solo).toBe(true);
 });
+
+test('a quiet stage stays connected, such as while watching Mix & Bash', async ({ browser }) => {
+  const ana = await visit(browser);
+  let sockets = 0;
+  ana.on('websocket', () => sockets++);
+  await inBackbeat(ana, 'Ana');
+  await ana.waitForTimeout(12000); // the page counts 5 s of silence as a lost connection
+  expect(sockets).toBe(1);
+});
