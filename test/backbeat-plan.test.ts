@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { gateCatchUp, gateHeld, gateStop, newPresses, plan, planHits, sameClock } from '../src/games/backbeat/plan.ts';
+import { gateCatchUp, gateHeld, gateStop, listenStage, newPresses, plan, planHits, sameClock } from '../src/games/backbeat/plan.ts';
 import { apply, newStage } from '../src/games/backbeat/stage.ts';
 
 const c = { start: 0, bpm: 120 }; // 2 s bars
@@ -234,5 +234,33 @@ describe('online timing', () => {
     s.playing = false;
     const r = planOn(null, c, s, 1.9, 3.95, new Set(), () => true, 6); // stops at 6: bar 2 still plays
     expect(r.segments.map((x) => x.bar)).toEqual([2]);
+  });
+});
+
+describe('the stage of each bar', () => {
+  const two = () => {
+    const a = newStage();
+    apply(a, { t: 'put', slot: 0, sound: 'b1' });
+    const b = newStage();
+    apply(b, { t: 'put', slot: 1, sound: 'v1' });
+    return [a, b];
+  };
+
+  test('a bar is booked from the stage at its start, so a switch lands exactly on a bar line', () => {
+    const [a, b] = two();
+    const at = (t: number) => (t < 4 - 1e-6 ? a : b); // b from bar 2 (bars of 2 s)
+    const early = plan(c, at, 0, 1.95, new Set()).segments;
+    expect(early.map((x) => [x.bar, x.slot])).toEqual([[1, 0]]);
+    const late = plan(c, at, 1, 3.95, new Set()).segments;
+    expect(late.map((x) => [x.bar, x.slot])).toEqual([[2, 1]]);
+  });
+
+  test('listenStage: each mix for MIX_BARS bars from the start of Listen, nothing before or after', () => {
+    const [a, b] = two();
+    expect(listenStage([a, b], 10, c, 9.9)).toBeNull();
+    expect(listenStage([a, b], 10, c, 10)).toBe(a);
+    expect(listenStage([a, b], 10, c, 17.9)).toBe(a); // 4 bars of 2 s
+    expect(listenStage([a, b], 10, c, 18)).toBe(b);
+    expect(listenStage([a, b], 10, c, 26)).toBeNull();
   });
 });

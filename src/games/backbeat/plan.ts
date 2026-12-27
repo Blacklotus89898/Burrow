@@ -1,5 +1,16 @@
 import { barLength, barStart, beatLength, beatStart, chordAtBeat, type Clock, clockAt, LOOP_BARS, nextBar, nextBeat } from './beat.ts';
+import { MIX_BARS } from './round.ts';
 import { audible, playable, type Stage } from './stage.ts';
+
+/** A stage, or the stage that holds at each time (a bar plays the one at its start). */
+export type StageAt = Stage | ((t: number) => Stage);
+const stageAt = (s: StageAt, t: number): Stage => (typeof s === 'function' ? s(t) : s);
+
+/** During Listen, the mix whose MIX_BARS bars contain t; null before or after. */
+export function listenStage(mixes: Stage[], from: number, c: Clock, t: number): Stage | null {
+  const i = Math.floor((t - from) / (MIX_BARS * barLength(c.bpm)) + 1e-6);
+  return i >= 0 && i < mixes.length ? mixes[i] : null;
+}
 
 /** Play sound's buffer from offset for length seconds, starting at at. */
 export type Segment = { slot: number; sound: string; at: number; offset: number; length: number; bar: number };
@@ -18,7 +29,7 @@ const playingAt = (s: Stage, playFrom: number, t: number) => (t >= playFrom - 1e
  * [now, now + AHEAD) and is after `booked`. A bar that already started is skipped, never
  * booked late, so a sleeping tab does not play a burst when it wakes.
  */
-export function plan(c: Clock, s: Stage, booked: number, now: number, held: Held = new Set(), playFrom = -Infinity): { segments: Segment[]; booked: number } {
+export function plan(c: Clock, stages: StageAt, booked: number, now: number, held: Held = new Set(), playFrom = -Infinity): { segments: Segment[]; booked: number } {
   const segments: Segment[] = [];
   const isHeld = typeof held === 'function' ? held : (slot: number) => held.has(slot);
   const length = barLength(c.bpm);
@@ -26,6 +37,7 @@ export function plan(c: Clock, s: Stage, booked: number, now: number, held: Held
   let last = Math.max(booked, bar - 1);
   for (; barStart(c, bar) < now + AHEAD; bar++) {
     last = bar;
+    const s = stageAt(stages, barStart(c, bar));
     if (!playingAt(s, playFrom, barStart(c, bar))) continue;
     const offset = (((bar % LOOP_BARS) + LOOP_BARS) % LOOP_BARS) * length;
     s.slots.forEach((x, slot) => {
@@ -104,7 +116,7 @@ export function sameClock(a: Clock | null, b: Clock): boolean {
 export function planOn(
   old: Clock | null,
   cur: Clock,
-  s: Stage,
+  s: StageAt,
   bookedUntil: number,
   now: number,
   held: Held,

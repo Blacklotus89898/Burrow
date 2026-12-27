@@ -45,7 +45,8 @@ export class Player {
   private playFrom = -Infinity; // audio time from which stage.playing holds
   private gates = new Set<number>();
   private gateSources = new Map<number, AudioBufferSourceNode[]>();
-  private getStage: () => Stage = () => {
+  /** The stage to play: at a time on the audio clock, or now for presses and controls. */
+  private getStage: (t?: number) => Stage = () => {
     throw new Error('not running');
   };
 
@@ -77,7 +78,7 @@ export class Player {
     });
   }
 
-  run(getStage: () => Stage): void {
+  run(getStage: (t?: number) => Stage): void {
     this.getStage = getStage;
     this.timer = window.setInterval(() => this.tick(getStage()), TICK);
   }
@@ -96,7 +97,7 @@ export class Player {
     const out = Object.fromEntries(ROLES.map((r) => [r, 0])) as Record<Role, number>;
     let stage: Stage;
     try {
-      stage = this.getStage();
+      stage = this.getStage(this.ctx.currentTime);
     } catch {
       return out;
     }
@@ -194,12 +195,12 @@ export class Player {
     const cur = this.clock;
     if (!cur) return;
     this.render(cur.bpm);
-    this.place(stage);
     const now = this.ctx.currentTime;
+    this.place(this.getStage(now));
     for (const [slot, g] of this.remoteGates)
       if (stage.slots[slot]?.mode !== 'gate' || (g.until !== null && g.until < now)) this.remoteGates.delete(slot);
     const held = (slot: number, at: number) => this.gates.has(slot) || gateHeld(this.remoteGates.get(slot), at);
-    const r = planOn(this.oldClock, cur, stage, this.bookedUntil, now, held, (bpm) => this.rendered.has(bpm), this.playFrom);
+    const r = planOn(this.oldClock, cur, (t) => this.getStage(t), this.bookedUntil, now, held, (bpm) => this.rendered.has(bpm), this.playFrom);
     this.bookedUntil = r.bookedUntil;
     for (const seg of r.segments) {
       if (stage.slots[seg.slot].mode === 'gate') this.playGate(seg);
