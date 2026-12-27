@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { gateStop, newPresses, plan, planHits } from '../src/games/backbeat/plan.ts';
+import { gateCatchUp, gateStop, newPresses, plan, planHits } from '../src/games/backbeat/plan.ts';
 import { apply, newStage } from '../src/games/backbeat/stage.ts';
 
 const c = { start: 0, bpm: 120 }; // 2 s bars
@@ -97,4 +97,12 @@ test('a loop or muted slot books no hits and drops its presses', () => {
   q.tapped.add(0);
   expect(planHits(c, loop, q, 1)).toEqual([]);
   expect(q.tapped.size).toBe(0);
+});
+
+test('a gate pressed again after its next bar was booked still plays that bar', () => {
+  const s = withMode('gate');
+  // bar 1 (starts at 2 s) was booked at 1.95 while the key was up; pressed again at 1.97
+  expect(gateCatchUp(c, s, 0, 1, 1.97)).toEqual({ slot: 0, sound: 'c2', at: 2, offset: 2, length: 2, bar: 1 });
+  expect(gateCatchUp(c, s, 0, 0, 1.97)).toBeNull(); // not booked yet: the normal booking does it
+  expect(gateCatchUp(c, one(), 0, 1, 1.97)).toBeNull(); // not a gate
 });

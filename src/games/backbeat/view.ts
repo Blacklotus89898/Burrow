@@ -169,11 +169,13 @@ export const openBackbeat: OpenView = (root) => {
 
   // Drag a sound onto a character; drag a character to move it, or off the stage to empty it.
   // A plain click picks. On a Hit or Gate character, pressing plays it until a drag starts.
-  let held: { sound?: string; slot?: number; x: number; y: number; pressing: boolean } | null = null;
+  // One entry per finger or mouse, so two fingers on two characters each let go of their own.
+  type Held = { sound?: string; slot?: number; x: number; y: number; pressing: boolean };
+  const holds = new Map<number, Held>();
   let dragging: { slot: number } | null = null;
-  const letGo = () => {
-    if (held?.pressing && held.slot !== undefined) player?.press(held.slot, false);
-    if (held) held.pressing = false;
+  const letGo = (h: Held | undefined) => {
+    if (h?.pressing && h.slot !== undefined) player?.press(h.slot, false);
+    if (h) h.pressing = false;
   };
   root.addEventListener(
     'pointerdown',
@@ -184,7 +186,8 @@ export const openBackbeat: OpenView = (root) => {
       if (!sound && slotText === undefined) return;
       const slot = slotText === undefined ? undefined : Number(slotText);
       const playsByHand = slot !== undefined && !!stage.slots[slot].sound && stage.slots[slot].mode !== 'loop';
-      held = { sound, slot, x: e.clientX, y: e.clientY, pressing: playsByHand && !!player };
+      const held: Held = { sound, slot, x: e.clientX, y: e.clientY, pressing: playsByHand && !!player };
+      holds.set(e.pointerId, held);
       if (held.pressing) player!.press(slot!, true);
       if (slot !== undefined) {
         selected = slot;
@@ -196,8 +199,9 @@ export const openBackbeat: OpenView = (root) => {
   window.addEventListener(
     'pointermove',
     (e) => {
+      const held = holds.get(e.pointerId);
       if (!held || held.slot === undefined || Math.hypot(e.clientX - held.x, e.clientY - held.y) <= 8) return;
-      letGo();
+      letGo(held);
       dragging = { slot: held.slot };
       const p = stagePoint(e.clientX, e.clientY);
       chars[held.slot].style.left = `${p.x}%`;
@@ -206,20 +210,27 @@ export const openBackbeat: OpenView = (root) => {
     },
     on,
   );
-  window.addEventListener('pointercancel', () => {
-    letGo();
-    held = null;
-    dragging = null;
-    draw();
-  }, on);
+  window.addEventListener(
+    'pointercancel',
+    (e) => {
+      letGo(holds.get(e.pointerId));
+      holds.delete(e.pointerId);
+      dragging = null;
+      draw();
+    },
+    on,
+  );
   window.addEventListener(
     'pointerup',
     (e) => {
-      const h = held;
-      letGo();
-      held = null;
-      dragging = null;
+      const h = holds.get(e.pointerId);
+      letGo(h);
+      holds.delete(e.pointerId);
       if (!h) return;
+      if (dragging?.slot === h.slot) dragging = null;
+      // A mouse click should not keep focus on a button: Tab then means "next mode", not "next button".
+      const focused = document.activeElement as HTMLElement | null;
+      if (focused && root.contains(focused) && focused.tagName === 'BUTTON') focused.blur();
       const moved = Math.hypot(e.clientX - h.x, e.clientY - h.y) > 8;
       const under = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
       const to = under?.closest<HTMLElement>('[data-slot]')?.dataset.slot;
@@ -291,13 +302,18 @@ export const openBackbeat: OpenView = (root) => {
     'keydown',
     (e) => {
       if (!player || (e.target as HTMLElement).closest('input') || e.ctrlKey || e.metaKey || e.altKey) return;
+      // Tab changes the mode only when no control has focus, so keyboard users can still move around.
+      if (e.key === 'Tab' && (e.shiftKey || ((e.target as HTMLElement).closest('button') && !(e.target as HTMLElement).closest('.bb-char')))) return;
       if ((e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement).closest('button')) return; // the button's click does it
       const k = e.key.toLowerCase();
       const play = k.length === 1 ? PLAY_KEYS.indexOf(k) : -1;
+      if (e.repeat) {
+        if (k === 'tab' || k === ' ' || play >= 0) e.preventDefault(); // a held key acts once
+        return;
+      }
       if (k >= '1' && k <= '8') selected = Number(k) - 1;
-      else if (play >= 0 && stage.slots[play].mode !== 'loop') {
-        if (!e.repeat) player.press(play, true);
-      } else if (play >= 0) act({ t: 'toggle', slot: play });
+      else if (play >= 0 && stage.slots[play].mode !== 'loop') player.press(play, true);
+      else if (play >= 0) act({ t: 'toggle', slot: play });
       else if (k === 'tab') cycleMode();
       else if (k === 'm') act({ t: 'mute', slot: selected });
       else if (k === 's') act({ t: 'solo', slot: selected });

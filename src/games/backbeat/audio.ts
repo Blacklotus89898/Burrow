@@ -1,6 +1,6 @@
 import { barStart, type Clock, nextBar } from './beat.ts';
 import { placeSound } from './place.ts';
-import { AHEAD, gateStop, type Hit, newPresses, plan, planHits, type Segment } from './plan.ts';
+import { AHEAD, gateCatchUp, gateStop, type Hit, newPresses, plan, planHits, type Segment } from './plan.ts';
 import { SLOTS, type Stage } from './stage.ts';
 import { renderAll } from './synth.ts';
 
@@ -87,7 +87,11 @@ export class Player {
         this.presses.held.add(slot);
         this.presses.tapped.add(slot);
       }
-      if (mode === 'gate') this.gates.add(slot);
+      if (mode === 'gate' && !this.gates.has(slot)) {
+        this.gates.add(slot);
+        const late = this.clock && !this.rendering ? gateCatchUp(this.clock, this.getStage(), slot, this.bookedBar, this.ctx.currentTime) : null;
+        if (late) this.playGate(late);
+      }
       return;
     }
     this.presses.held.delete(slot);
@@ -120,18 +124,23 @@ export class Player {
     const r = plan(c, stage, this.bookedBar, now, this.gates);
     this.bookedBar = r.booked;
     for (const seg of r.segments) {
-      const src = this.play(this.buffers.get(seg.sound), seg.slot, seg.at, seg.offset, seg.length);
-      if (src && stage.slots[seg.slot].mode === 'gate') {
-        const list = this.gateSources.get(seg.slot) ?? [];
-        list.push(src);
-        src.onended = () => list.splice(list.indexOf(src), 1);
-        this.gateSources.set(seg.slot, list);
-      }
+      if (stage.slots[seg.slot].mode === 'gate') this.playGate(seg);
+      else this.play(this.buffers.get(seg.sound), seg.slot, seg.at, seg.offset, seg.length);
     }
     const hits = planHits(c, stage, this.presses, now);
     for (const h of hits) this.play(this.hits.get(`${h.sound}:${h.chord}`), h.slot, h.at);
     const added: Booked[] = [...r.segments.map((s) => ({ ...s, kind: 'loop' as const })), ...hits.map((h) => ({ ...h, kind: 'hit' as const }))];
     if (added.length) this.recent = [...this.recent, ...added].slice(-KEEP);
+  }
+
+  /** Plays a Gate's piece and keeps its source, so a release can stop it. */
+  private playGate(seg: Segment): void {
+    const src = this.play(this.buffers.get(seg.sound), seg.slot, seg.at, seg.offset, seg.length);
+    if (!src) return;
+    const list = this.gateSources.get(seg.slot) ?? [];
+    list.push(src);
+    src.onended = () => list.splice(list.indexOf(src), 1);
+    this.gateSources.set(seg.slot, list);
   }
 
   private play(buffer: AudioBuffer | undefined, slot: number, at: number, offset = 0, length?: number): AudioBufferSourceNode | null {

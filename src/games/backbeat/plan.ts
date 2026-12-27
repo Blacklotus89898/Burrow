@@ -67,3 +67,16 @@ export function planHits(c: Clock, s: Stage, p: Presses, now: number): Hit[] {
 export function gateStop(c: Clock, t: number): number {
   return beatStart(c, nextBeat(c, t));
 }
+
+/**
+ * A Gate pressed again just before a bar line, after that bar was already booked without it:
+ * the piece to play now, so that bar is not silent. null when there is nothing to add.
+ */
+export function gateCatchUp(c: Clock, s: Stage, slot: number, booked: number, now: number): Segment | null {
+  const x = s.slots[slot];
+  const bar = nextBar(c, now);
+  if (bar > booked || x?.mode !== 'gate' || !playable(s, slot) || !s.playing) return null;
+  const length = barLength(c.bpm);
+  const offset = (((bar % LOOP_BARS) + LOOP_BARS) % LOOP_BARS) * length;
+  return { slot, sound: x.sound!, at: barStart(c, bar), offset, length, bar };
+}
