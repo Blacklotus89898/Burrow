@@ -5,6 +5,7 @@ import type { BackbeatMsg } from './room.ts';
 import { ROLES, type Role, SOUNDS, soundById } from './sounds.ts';
 import { audible, decode, encode, MODES, newStage, SLOTS, type Stage, type StageMsg } from './stage.ts';
 import { renderAll, renderHits } from './synth.ts';
+import { visualMsg } from './visuals.ts';
 
 const PLAY_KEYS = 'qwertyui';
 const COLOURS: Record<Role, string> = { beats: '#ef6f4c', bass: '#5aa7e8', chords: '#f2c14e', voices: '#b77ce8' };
@@ -36,6 +37,7 @@ const PAGE = `
       <label>Tempo <input type="number" class="bb-tempo" min="${TEMPO.min}" max="${TEMPO.max}" step="1" /></label>
       <label>Save code <input class="bb-code" spellcheck="false" maxlength="200" /></label>
       <button type="button" class="bb-load">Load</button>
+      <button type="button" class="bb-visuals" hidden title="Bashboard in a second window, moving with the jam">Visuals</button>
       <p class="bb-say" role="status"></p>
       <p class="bb-keys"><b>1-8</b> pick &nbsp; <b>Q-I</b> play &nbsp; <b>Tab</b> mode &nbsp; <b>M</b> mute &nbsp; <b>S</b> solo &nbsp; <b>Space</b> stop/start</p>
     </div>
@@ -321,6 +323,50 @@ export const openBackbeat: OpenView = (root) => {
       else return;
       e.preventDefault();
       draw();
+    },
+    on,
+  );
+
+  // Visuals: Bashboard in a second window follows the jam (Bashboard ADR 0003). The address comes from
+  // the server's BURROW_VISUALS_URL; in development only, from ?visuals= for the tests.
+  let visuals: { url: string; origin: string } | null = null;
+  let shown: Window | null = null;
+  let sending = 0;
+  const useVisuals = (text: unknown) => {
+    try {
+      const u = new URL(String(text));
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return;
+      visuals = { url: (u.origin + u.pathname).replace(/\/+$/, ''), origin: u.origin };
+      $('.bb-visuals').hidden = false;
+    } catch {
+      // not an address: no button
+    }
+  };
+  const devVisuals = import.meta.env.DEV ? new URLSearchParams(location.search).get('visuals') : null;
+  if (devVisuals) useVisuals(devVisuals);
+  else
+    fetch('/visuals', { signal: ended.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => j?.url && !ended.signal.aborted && useVisuals(j.url))
+      .catch(() => {});
+  const stopSending = () => {
+    clearInterval(sending);
+    sending = 0;
+  };
+  ended.signal.addEventListener('abort', stopSending);
+  $('.bb-visuals').addEventListener(
+    'click',
+    () => {
+      if (!visuals) return;
+      shown = window.open(visuals.url + '/embed', 'backbeat-visuals'); // the same name reuses one window
+      shown?.focus();
+      if (sending || !shown) return;
+      const to = visuals.origin;
+      sending = window.setInterval(() => {
+        if (!shown || shown.closed) return stopSending();
+        if (!player || !ctx) return; // nothing to follow until the sound starts
+        shown.postMessage(visualMsg(player.now(), stage.playing, ctx.currentTime, player.levels()), to);
+      }, 33);
     },
     on,
   );

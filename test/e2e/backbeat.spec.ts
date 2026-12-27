@@ -165,3 +165,58 @@ test('holding a key on a loop character toggles it once', async ({ page }) => {
   await page.keyboard.up('q');
   await expect.poll(async () => (await stage(page)).slots[0].on).toBe(false);
 });
+
+test('no Visuals button without a Bashboard address', async ({ page }) => {
+  await ready(page);
+  await expect(page.getByRole('button', { name: 'Visuals' })).toHaveCount(0);
+});
+
+/** window.open gives a fake window that keeps what it is sent. */
+async function withFakeVisuals(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as any;
+    w.opened = [];
+    window.open = ((url: string, name: string) => {
+      let win = w.opened.find((o: any) => o.name === name && !o.closed);
+      if (!win) {
+        win = { url, name, closed: false, got: [] as unknown[], postMessage(m: unknown, origin: string) { this.got.push({ m, origin }); }, focus() {} };
+        w.opened.push(win);
+      }
+      return win;
+    }) as typeof window.open;
+  });
+  await page.goto('/?solo=1&game=backbeat&debug&visuals=http://127.0.0.1:5199/fake');
+}
+
+test('Visuals sends the jam to one window, at its exact address', async ({ page }) => {
+  await withFakeVisuals(page);
+  await ready(page);
+  await page.locator('[data-sound="b1"]').click();
+  await page.getByRole('button', { name: 'Visuals' }).click();
+  await page.getByRole('button', { name: 'Visuals' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).opened[0].got.length)).toBeGreaterThan(30);
+  const r = await page.evaluate(() => {
+    const w = (window as any).opened;
+    return { windows: w.length, url: w[0].url, got: structuredClone(w[0].got) as { m: any; origin: string }[] };
+  });
+  expect(r.windows).toBe(1);
+  expect(r.url).toBe('http://127.0.0.1:5199/fake/embed');
+  expect(new Set(r.got.map((g) => g.origin))).toEqual(new Set(['http://127.0.0.1:5199']));
+  expect(r.got[0].m).toMatchObject({ type: 'backbeat', v: 1 });
+  const beats = r.got.filter((g) => g.m.playing).map((g) => g.m.beat);
+  expect(beats.at(-1)).toBeGreaterThan(beats[0]);
+});
+
+test('sending stops when the Visuals window is closed', async ({ page }) => {
+  await withFakeVisuals(page);
+  await ready(page);
+  await page.getByRole('button', { name: 'Visuals' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).opened[0].got.length)).toBeGreaterThan(3);
+  const n = await page.evaluate(() => {
+    const w = (window as any).opened[0];
+    w.closed = true;
+    return w.got.length;
+  });
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => (window as any).opened[0].got.length)).toBeLessThanOrEqual(n + 1);
+});

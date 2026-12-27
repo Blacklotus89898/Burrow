@@ -27,10 +27,23 @@ export interface ServerOptions {
   trustedProxy?: string;
   /** Extra lines for /metrics. */
   metrics?: () => string;
+  /** Bashboard's address, for Backbeat's Visuals button (BURROW_VISUALS_URL). */
+  visualsUrl?: string;
+}
+
+/** Only an http(s) address counts; anything else means no Visuals button. */
+export function visualsAddress(text: string | undefined): string | null {
+  try {
+    const u = new URL(text ?? '');
+    return u.protocol === 'http:' || u.protocol === 'https:' ? (u.origin + u.pathname).replace(/\/+$/, '') : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function startServer(o: ServerOptions): Promise<{ port: number; close(): Promise<void> }> {
   const auth = new Auth(o.password);
+  const visuals = JSON.stringify({ url: visualsAddress(o.visualsUrl) });
   const trusted = o.trustedProxy ? proxyRange(o.trustedProxy) : undefined;
   // All files are read at the start, so a request can never reach any other file.
   const files = new Map<string, Buffer>();
@@ -68,6 +81,7 @@ export async function startServer(o: ServerOptions): Promise<{ port: number; clo
     };
     if (req.method !== 'GET' && req.method !== 'HEAD') return reply(405, 'text/plain', 'only GET');
     if (path === '/health') return reply(200, 'text/plain', 'ok');
+    if (path === '/visuals') return reply(200, 'application/json', visuals);
     if (path === '/metrics') return reply(200, 'text/plain; version=0.0.4', metrics());
     const name = path === '/' ? '/index.html' : path;
     const file = files.get(name);

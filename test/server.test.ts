@@ -196,3 +196,25 @@ test('the password is never in the log output', async () => {
   for (const s of spies) s.mockRestore();
   expect(out.join('\n')).not.toMatch(/correct-horse|wrong-secret/);
 });
+
+test('/visuals gives the Bashboard address only when it is an http(s) one', async () => {
+  const url = (s: { port: number }) => fetch(`http://127.0.0.1:${s.port}/visuals`).then((r) => r.json());
+  expect(await url(server)).toEqual({ url: null });
+  for (const [given, want] of [
+    ['https://bash.example', 'https://bash.example'],
+    ['http://b:5199/x/', 'http://b:5199/x'],
+    ['javascript:alert(1)', null],
+    ['not a url', null],
+  ] as const) {
+    const s = await startServer({ port: 0, password: PASSWORD, hub, names, staticDir: emptyDir(), visualsUrl: given });
+    try {
+      expect(await url(s), given).toEqual({ url: want });
+    } finally {
+      await s.close();
+    }
+  }
+});
+
+function emptyDir(): string {
+  return mkdtempSync(join(tmpdir(), 'burrow-empty-'));
+}

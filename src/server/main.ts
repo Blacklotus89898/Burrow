@@ -40,6 +40,7 @@ async function main() {
     names,
     staticDir: env.BURROW_STATIC ?? join(fileURLToPath(new URL('.', import.meta.url)), 'client'),
     trustedProxy: env.BURROW_TRUSTED_PROXY,
+    visualsUrl: env.BURROW_VISUALS_URL,
     metrics: () =>
       `burrow_last_save_timestamp_seconds ${Math.floor(saver.lastOk / 1000)}\nburrow_save_failures_total ${saver.failures + names.failures}`,
   });

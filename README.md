@@ -34,6 +34,11 @@ Drag it off the stage to empty it. Each character has a mode (**Tab** or the but
 characters 1-8 (or turn Loop ones on and off), **M** mutes and **S** solos the picked
 one, **Space** stops and starts. Loop changes start on the next bar.
 
+**Visuals** (shown when `BURROW_VISUALS_URL` is set) opens Bashboard in a second window, and its
+poster moves with the jam: Backbeat sends it the beat, the tempo and how loud each role is, about
+30 times a second, to that address only. Bashboard must list the arcade's address in its
+`GAME_ORIGINS`. No sound is sent.
+
 ## Run
 
 ```sh
@@ -49,6 +54,7 @@ BURROW_PASSWORD=choose-one npm start     # http://localhost:8080
 | `PORT`, `BURROW_HOST` | `8080`, all addresses | where to listen |
 | `BURROW_SEED` | random | only for a new world |
 | `BURROW_TRUSTED_PROXY` | none | address range of the gateway, such as `10.42.0.0/16` |
+| `BURROW_VISUALS_URL` | none | Bashboard's address, for Backbeat's Visuals button |
 
 `/health` and `/metrics` need no login and show counts only, no names.
 `burrow_players` counts everybody on the server, `arcade_people{game="..."}` the people
