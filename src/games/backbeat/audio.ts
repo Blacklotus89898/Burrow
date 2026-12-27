@@ -1,6 +1,7 @@
-import { barStart, type Clock, nextBar } from './beat.ts';
+import { barStart, type Clock, clockAt, nextBar } from './beat.ts';
 import { placeSound } from './place.ts';
 import { AHEAD, gateCatchUp, gateStop, type Hit, newPresses, plan, planHits, type Segment } from './plan.ts';
+import { ROLES, type Role, soundById } from './sounds.ts';
 import { SLOTS, type Stage } from './stage.ts';
 import { renderAll } from './synth.ts';
 
@@ -15,6 +16,7 @@ interface Chain {
   input: GainNode;
   pan: StereoPannerNode;
   room: GainNode;
+  meter: AnalyserNode;
   placed: string;
 }
 
@@ -28,6 +30,7 @@ export class Player {
   private recent: Booked[] = [];
   private stopped: { slot: number; at: number }[] = [];
   private clock: Clock | null = null;
+  private oldClock: Clock | null = null; // heard until the new tempo's first bar
   private rendering = false;
   private presses = newPresses();
   private gates = new Set<number>();
@@ -55,7 +58,10 @@ export class Player {
       const room = ctx.createGain();
       input.connect(pan).connect(this.master);
       pan.connect(room).connect(this.reverb);
-      return { input, pan, room, placed: '' };
+      const meter = ctx.createAnalyser();
+      meter.fftSize = 1024;
+      input.connect(meter); // a tap only: the meter goes nowhere
+      return { input, pan, room, meter, placed: '' };
     });
   }
 
@@ -65,9 +71,30 @@ export class Player {
     this.timer = window.setInterval(() => this.tick(getStage()), TICK);
   }
 
+  private samples = new Float32Array(1024);
+  /** How loud each role is now, 0-1: the loudest of its characters (for Bashboard). */
+  levels(): Record<Role, number> {
+    const out = Object.fromEntries(ROLES.map((r) => [r, 0])) as Record<Role, number>;
+    let stage: Stage;
+    try {
+      stage = this.getStage();
+    } catch {
+      return out;
+    }
+    this.chains.forEach((chain, i) => {
+      const role = soundById(stage.slots[i]?.sound ?? '')?.role;
+      if (!role) return;
+      chain.meter.getFloatTimeDomainData(this.samples);
+      let sum = 0;
+      for (const v of this.samples) sum += v * v;
+      out[role] = Math.max(out[role], Math.min(1, Math.sqrt(sum / this.samples.length) * 3));
+    });
+    return out;
+  }
+
   /** The clock bars are counted on, for drawing. */
   now(): Clock | null {
-    return this.clock;
+    return this.clock && clockAt(this.oldClock, this.clock, this.ctx.currentTime);
   }
 
   booked(): Booked[] {
@@ -186,6 +213,7 @@ export class Player {
       this.buffers = await renderAll(bpm, this.ctx.sampleRate);
       const old = this.clock!;
       const start = barStart(old, nextBar(old, this.ctx.currentTime + AHEAD));
+      this.oldClock = clockAt(this.oldClock, old, this.ctx.currentTime);
       this.clock = { start, bpm };
       this.bookedBar = -Infinity;
       this.presses.last.clear(); // beat numbers start again on the new clock
