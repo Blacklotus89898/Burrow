@@ -1,4 +1,4 @@
-import { barStart, type Clock, nextBar, nextBeat, TEMPO } from './beat.ts';
+import { barStart, beatStart, type Clock, clockAt, nextBar, nextBeat, TEMPO } from './beat.ts';
 import { decode, type Stage, newStage, SLOTS } from './stage.ts';
 
 /** Hits, Gates and play changes land at least this far ahead of server time (seconds). */
@@ -9,10 +9,10 @@ export const TEMPO_MARGIN = 1;
 /** Who holds each character; null = free. */
 export type Claims = (string | null)[];
 /** The shared stage: what everyone plays, on one clock in server seconds. */
-export type Online = { stage: Stage; clock: Clock; claims: Claims };
+export type Online = { stage: Stage; clock: Clock; claims: Claims; oldClock: Clock | null };
 
 export function newOnline(now: number): Online {
-  return { stage: newStage(), clock: { start: now, bpm: TEMPO.start }, claims: Array(SLOTS).fill(null) };
+  return { stage: newStage(), clock: { start: now, bpm: TEMPO.start }, claims: Array(SLOTS).fill(null), oldClock: null };
 }
 
 const SLOT_MSGS = new Set(['put', 'toggle', 'mute', 'solo', 'mode', 'move']);
@@ -63,9 +63,11 @@ export function loadShared(o: Online, name: string, code: string): boolean {
   return true;
 }
 
-/** The beat a Hit pressed now plays on, for everyone. */
-export function pressBeat(c: Clock, now: number): number {
-  return nextBeat(c, now + MARGIN);
+/** When a press now plays, for everyone (server seconds): the next beat MARGIN ahead, on the
+ *  tempo that is playing then (old until a new tempo starts). */
+export function pressAt(old: Clock | null, cur: Clock, now: number): number {
+  const c = clockAt(old, cur, now + MARGIN);
+  return beatStart(c, nextBeat(c, now + MARGIN));
 }
 
 /** The clock for a new tempo: it starts on a bar line of the old one, TEMPO_MARGIN ahead. */

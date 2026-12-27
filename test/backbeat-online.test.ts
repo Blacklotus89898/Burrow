@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { barLength, barStart, beatStart, nextBar } from '../src/games/backbeat/beat.ts';
-import { claimOnTouch, letGo, loadShared, MARGIN, mayChange, newOnline, pressBeat, retime, TEMPO_MARGIN } from '../src/games/backbeat/online.ts';
+import { claimOnTouch, letGo, loadShared, MARGIN, mayChange, newOnline, pressAt, retime, TEMPO_MARGIN } from '../src/games/backbeat/online.ts';
 import { encode, newStage } from '../src/games/backbeat/stage.ts';
 
 describe('claims', () => {
@@ -72,7 +72,8 @@ describe('server time', () => {
   test('a press lands on a beat at least MARGIN ahead, never in the past', () => {
     const c = { start: 3, bpm: 100 };
     for (let now = 0; now < 3 + 3 * barLength(100); now += 0.013) {
-      const at = beatStart(c, pressBeat(c, now));
+      const at = pressAt(null, c, now);
+      expect(at).toBeCloseTo(beatStart(c, Math.round((at - 3) / 0.6)), 9); // on a beat
       expect(at).toBeGreaterThanOrEqual(now + MARGIN - 1e-9);
       expect(at).toBeLessThan(now + MARGIN + 60 / 100 + 1e-9);
     }
@@ -86,5 +87,13 @@ describe('server time', () => {
       expect(c.start).toBeGreaterThanOrEqual(now + TEMPO_MARGIN - 1e-9);
       expect(c.start).toBeCloseTo(barStart(old, nextBar(old, now + TEMPO_MARGIN)), 9); // old bars end exactly there: none doubled or cut
     }
+  });
+
+  test('a press while a new tempo waits to start lands on a beat of the tempo still playing', () => {
+    const old = { start: 0, bpm: 100 };
+    const cur = retime(old, 140, 0.1); // starts at 2.4 s, the first bar line after 1.1 s
+    expect(cur.start).toBeCloseTo(2.4, 9);
+    expect(pressAt(old, cur, 1)).toBeCloseTo(1.2, 9); // old beats are 0.6 s apart
+    expect(pressAt(old, cur, 2.3)).toBeCloseTo(2.4 + 60 / 140, 9); // past the switch: new beats
   });
 });
