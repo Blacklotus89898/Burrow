@@ -25,6 +25,7 @@ test('drop a sound and it is booked on a bar', async ({ page }) => {
 
 test('drag a sound onto a character', async ({ page }) => {
   await page.mouse.click(640, 360);
+  await expect(page.locator('.bb-start')).toBeHidden({ timeout: 8000 }); // raw mouse moves do not wait for it
   const from = (await page.locator('[data-sound="c2"]').boundingBox())!;
   const to = (await page.locator('[data-slot="5"]').boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
@@ -53,4 +54,25 @@ test('a save code loads, a broken one is refused', async ({ page }) => {
   await page.getByRole('button', { name: 'Load' }).click();
   await expect.poll(() => page.evaluate(() => (window as any).backbeat.stage().bpm)).toBe(120);
   expect((await stage(page)).slots[0].sound).toBe('v3');
+});
+
+test('a key that does not unlock audio does not lock the start screen', async ({ page }) => {
+  await page.keyboard.press('Escape');
+  await page.mouse.click(640, 360);
+  await expect(page.locator('.bb-start')).toBeHidden({ timeout: 8000 });
+});
+
+test('the key that starts the sound does nothing else', async ({ page }) => {
+  await page.keyboard.press('Space');
+  await expect(page.locator('.bb-start')).toBeHidden({ timeout: 8000 });
+  expect((await stage(page)).playing).toBe(true);
+});
+
+test('a sound can be placed with the keyboard', async ({ page }) => {
+  await page.mouse.click(640, 360);
+  await expect(page.locator('.bb-start')).toBeHidden({ timeout: 8000 });
+  await page.keyboard.press('4');
+  await page.locator('[data-sound="v2"]').focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await stage(page)).slots[3].sound).toBe('v2');
 });

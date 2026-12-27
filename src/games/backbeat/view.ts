@@ -122,19 +122,29 @@ export const openBackbeat: OpenView = (root) => {
     $('.bb-bar').textContent = `bar ${bar + 1} of ${LOOP_BARS}  ` + Array.from({ length: BEATS }, (_, i) => (i === beat ? '●' : '○')).join('');
   }
 
+  let begun = false;
+  /** Every gesture tries again: a key like Escape does not unlock audio, so resume may wait forever. */
   async function start(): Promise<void> {
-    if (ctx) return;
-    ctx = new AudioContext();
-    await ctx.resume();
-    $('.bb-start').textContent = 'Making sounds...';
-    const buffers = await renderAll(stage.bpm, ctx.sampleRate);
-    if (ended.signal.aborted) return;
-    player = new Player(ctx, buffers);
-    player.run(() => stage, { start: Math.ceil((ctx.currentTime + 0.05) * 10) / 10, bpm: stage.bpm });
-    $('.bb-start').hidden = true;
-    showBar();
+    if (begun) return;
+    ctx ??= new AudioContext();
+    const c = ctx;
+    await Promise.race([c.resume().catch(() => {}), new Promise((r) => setTimeout(r, 300))]);
+    if (begun || ended.signal.aborted || c.state !== 'running') return;
+    begun = true;
+    const cover = $('.bb-start');
+    cover.textContent = 'Making sounds...';
+    try {
+      const buffers = await renderAll(stage.bpm, c.sampleRate);
+      if (ended.signal.aborted) return;
+      player = new Player(c, buffers);
+      player.run(() => stage, { start: Math.ceil((c.currentTime + 0.05) * 10) / 10, bpm: stage.bpm });
+      cover.hidden = true;
+      showBar();
+    } catch {
+      if (!ended.signal.aborted) cover.textContent = "The sounds couldn't be made. Reload the page.";
+    }
   }
-  $('.bb-start').addEventListener('pointerdown', () => void start(), on);
+  for (const type of ['pointerdown', 'click']) $('.bb-start').addEventListener(type, () => void start(), on);
   window.addEventListener('keydown', () => void start(), { ...on, capture: true });
 
   // Drag a sound onto a character, or a character's sound off the stage. A plain click picks.
@@ -172,6 +182,21 @@ export const openBackbeat: OpenView = (root) => {
     on,
   );
 
+  // Enter or Space on a focused button: the keyboard way to pick a character and place a sound.
+  root.addEventListener(
+    'click',
+    (e) => {
+      if (e.detail !== 0) return; // a pointer click: pointerup already handled it
+      const t = e.target as HTMLElement;
+      const sound = t.closest<HTMLElement>('[data-sound]')?.dataset.sound;
+      const slot = t.closest<HTMLElement>('[data-slot]')?.dataset.slot;
+      if (sound) act({ t: 'put', slot: selected, sound });
+      if (slot !== undefined) selected = Number(slot);
+      draw();
+    },
+    on,
+  );
+
   for (const b of root.querySelectorAll<HTMLButtonElement>('[data-act]'))
     b.addEventListener(
       'click',
@@ -205,7 +230,8 @@ export const openBackbeat: OpenView = (root) => {
   window.addEventListener(
     'keydown',
     (e) => {
-      if ((e.target as HTMLElement).closest('input') || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!player || (e.target as HTMLElement).closest('input') || e.ctrlKey || e.metaKey || e.altKey) return;
+      if ((e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement).closest('button')) return; // the button's click does it
       const k = e.key.toLowerCase();
       if (k >= '1' && k <= '8') selected = Number(k) - 1;
       else if (PLAY_KEYS.includes(k) && k.length === 1) act({ t: 'toggle', slot: PLAY_KEYS.indexOf(k) });
