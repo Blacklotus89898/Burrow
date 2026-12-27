@@ -353,3 +353,155 @@ body.out #game {
   background: #3d4a73;
   color: inherit;
 }
+
+/* Backbeat */
+.backbeat {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 240px;
+  gap: 12px;
+  padding: 44px 14px 12px;
+  background: radial-gradient(ellipse at 50% 30%, #2a2547, #12111f 70%);
+  user-select: none;
+}
+.bb-stage {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  align-items: end;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 14px;
+  background: linear-gradient(transparent 70%, #00000055);
+}
+.bb-char {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  padding: 6px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: grab;
+  touch-action: none;
+}
+.bb-char svg {
+  width: min(100%, 120px);
+  fill: var(--c);
+}
+.bb-char.empty .bb-body {
+  fill: none;
+  stroke: #3a3f55;
+  stroke-width: 3;
+  stroke-dasharray: 6 5;
+}
+.bb-char.empty .bb-eye,
+.bb-char.empty .bb-mouth {
+  display: none;
+}
+.bb-eye {
+  fill: #12111f;
+}
+.bb-mouth {
+  fill: none;
+  stroke: #12111f;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.bb-char.picked {
+  border-color: #f4efe1aa;
+}
+.bb-char.playing svg {
+  animation: bb-bob var(--beat) ease-in-out infinite;
+  filter: drop-shadow(0 0 10px var(--c));
+}
+.bb-char.off svg,
+.bb-char.muted svg {
+  opacity: 0.35;
+}
+.bb-char.solo .bb-name::after {
+  content: ' (solo)';
+}
+.bb-key {
+  position: absolute;
+  top: 4px;
+  left: 8px;
+  opacity: 0.6;
+}
+@keyframes bb-bob {
+  50% {
+    transform: translateY(-6px) scaleY(0.97);
+  }
+}
+.bb-side {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+.bb-side label {
+  display: grid;
+  gap: 2px;
+}
+.bb-side input,
+.bb-side button,
+.bb-tray button {
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid #ffffff22;
+  border-radius: 8px;
+  background: #1d1b33;
+  color: inherit;
+}
+.bb-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.bb-bar {
+  margin: 0;
+  font-size: 18px;
+  white-space: pre;
+}
+.bb-keys {
+  opacity: 0.7;
+  font-size: 12px;
+}
+.bb-tray {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.bb-tray h3 {
+  margin: 0 0 4px;
+  color: var(--c);
+}
+.bb-tray div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.bb-tray button {
+  border-color: var(--c);
+  cursor: grab;
+  touch-action: none;
+}
+.bb-tray button.used {
+  background: var(--c);
+  color: #12111f;
+}
+.bb-start {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  background: #12111fdd;
+  cursor: pointer;
+  z-index: 2;
+}
+.bb-start[hidden] {
+  display: none;
+}

@@ -7,11 +7,15 @@ by the code.
 - **Burrow:** dig and build together in one world that is saved on the server.
 - **Short Fuse:** 4 players drop bombs and the last one left wins. Bots fill the free
   places. First to 3 round wins takes the match. Nothing is saved.
+- **Backbeat:** drop sounds on 8 characters and they loop in time, so you can jam. All
+  20 sounds are made by the code. For now every player has their own stage; a save
+  code keeps a mix. Design: `docs/superpowers/specs/2026-12-26-backbeat-design.md`.
 
 ## Play
 
 Open the page, choose a name, enter the join password. A name belongs to the
-browser that used it first. `/?solo=42` plays Burrow alone, without saving.
+browser that used it first. `/?solo=42` plays Burrow alone, without saving;
+`/?solo&game=backbeat` plays Backbeat alone.
 
 | | Burrow | Short Fuse |
 |---|---|---|
@@ -20,6 +24,11 @@ browser that used it first. `/?solo=42` plays Burrow alone, without saving.
 | Space | jump | ready, then bomb |
 | left, right mouse | dig, place | |
 | 1-8 | choose a block | |
+
+Backbeat: click or press a key to start the sound. Drag a sound onto a character (or
+pick one with **1-8** and click a sound); drag it off the stage to empty it. **Q W E R T
+Y U I** turn characters 1-8 on and off, **M** mutes and **S** solos the picked one,
+**Space** stops and starts. Changes start on the next bar.
 
 ## Run
 
