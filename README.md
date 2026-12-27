@@ -41,7 +41,8 @@ poster moves with the jam: Backbeat sends it the beat, the tempo and how loud ea
 
 **Mix & Bash** puts Bashboard's poster behind the stage in the same tab, moving with the jam; the
 characters stay on top and playable. Bashboard must list the arcade's address in its
-`FRAME_ANCESTORS` too.
+`FRAME_ANCESTORS` too. The poster stays hidden until Bashboard says it is there; if it does not
+answer within 5 seconds (blocked, down, out of reach), Mix & Bash turns itself off with a note.
 
 ## Run
 

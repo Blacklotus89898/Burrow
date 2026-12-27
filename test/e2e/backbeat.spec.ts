@@ -230,9 +230,10 @@ test('sending stops when the Visuals window is closed', async ({ page }) => {
 });
 
 /** Bashboard's bare poster, faked: a page in the frame that keeps what it is sent. */
-async function withFakePoster(page: Page) {
+async function withFakePoster(page: Page, answers = true) {
+  const ready = answers ? 'parent.postMessage({type:"bashboard-ready"},"*");' : '';
   await page.route('**/fake/embed*', (r) =>
-    r.fulfill({ contentType: 'text/html', body: '<!doctype html><body>poster<script>window.got=[];addEventListener("message",e=>got.push({data:e.data,origin:e.origin}))</script>' }),
+    r.fulfill({ contentType: 'text/html', body: `<!doctype html><body>poster<script>window.got=[];addEventListener("message",e=>got.push({data:e.data,origin:e.origin}));${ready}</script>` }),
   );
   await page.goto('/?solo=1&game=backbeat&debug&visuals=http://127.0.0.1:5199/fake');
 }
@@ -253,6 +254,8 @@ test('Mix & Bash puts the poster behind the stage and sends it the jam', async (
   await expect(frame).toHaveCount(1);
   await expect(frame).toHaveAttribute('src', 'http://127.0.0.1:5199/fake/embed?bare');
   expect(await frame.evaluate((f) => getComputedStyle(f).pointerEvents)).toBe('none');
+  expect(await frame.evaluate((f) => (f as HTMLIFrameElement).inert)).toBe(true);
+  await expect(frame).toHaveClass(/ready/);
   await expect(poster(page).locator('body')).toContainText('poster');
   const got = () => page.frame({ url: /fake\/embed/ })!.evaluate(() => structuredClone((window as any).got));
   await expect.poll(async () => (await got()).length).toBeGreaterThan(5);
@@ -284,4 +287,18 @@ test('a character can still be dragged over the poster', async ({ page }) => {
   await page.mouse.move(st.x + st.width * 0.5, st.y + st.height * 0.55, { steps: 6 });
   await page.mouse.up();
   await expect.poll(async () => (await stage(page)).slots[0].x).toBeGreaterThan(40);
+});
+
+test('a poster that never answers is taken away with a note', async ({ page }) => {
+  await withFakePoster(page, false);
+  await ready(page);
+  const button = page.getByRole('button', { name: 'Mix & Bash' });
+  await button.click();
+  const frame = page.locator('.bb-poster');
+  await expect(frame).toHaveCount(1);
+  await expect(frame).not.toHaveClass(/ready/);
+  expect(await frame.evaluate((f) => getComputedStyle(f).opacity)).toBe('0');
+  await expect(frame).toHaveCount(0, { timeout: 8000 });
+  await expect(button).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.bb-say')).toContainText('Bashboard did not answer');
 });

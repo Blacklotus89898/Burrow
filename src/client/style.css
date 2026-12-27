@@ -397,6 +397,10 @@ body.out #game {
   border: 0;
   border-radius: 14px;
   pointer-events: none;
+  opacity: 0; /* until Bashboard says it is there: never a browser error page behind the stage */
+  transition: opacity 0.4s;
+}
+.bb-poster.ready {
   opacity: 0.85;
 }
 .bb-side button[aria-pressed='true'] {

@@ -334,6 +334,8 @@ export const openBackbeat: OpenView = (root) => {
   let visuals: { url: string; origin: string } | null = null;
   let shown: Window | null = null;
   let framed: HTMLIFrameElement | null = null;
+  let framedReady = false; // Bashboard said it is there: a blocked or missing poster stays hidden and is sent nothing
+  let framedWait = 0;
   let sending = 0;
   const useVisuals = (text: unknown) => {
     try {
@@ -359,7 +361,29 @@ export const openBackbeat: OpenView = (root) => {
   };
   ended.signal.addEventListener('abort', stopSending);
   const targets = (): Window[] =>
-    [shown && !shown.closed ? shown : null, framed?.contentWindow ?? null].filter((w): w is Window => !!w);
+    [shown && !shown.closed ? shown : null, framedReady ? (framed?.contentWindow ?? null) : null].filter(
+      (w): w is Window => !!w,
+    );
+  const unframe = () => {
+    clearTimeout(framedWait);
+    framed?.remove();
+    framed = null;
+    framedReady = false;
+    $('.bb-mixbash').setAttribute('aria-pressed', 'false');
+  };
+  window.addEventListener(
+    'message',
+    (e) => {
+      if (!framed || !visuals || e.source !== framed.contentWindow || e.origin !== visuals.origin) return;
+      if ((e.data as { type?: unknown } | null)?.type !== 'bashboard-ready') return;
+      clearTimeout(framedWait);
+      framedReady = true;
+      framed.classList.add('ready');
+      startSending();
+    },
+    on,
+  );
+  ended.signal.addEventListener('abort', () => clearTimeout(framedWait));
   const startSending = () => {
     if (sending || !visuals) return;
     const to = visuals.origin;
@@ -385,21 +409,18 @@ export const openBackbeat: OpenView = (root) => {
     'click',
     () => {
       if (!visuals) return;
-      const button = $('.bb-mixbash');
-      if (framed) {
-        framed.remove();
-        framed = null;
-      } else {
-        framed = document.createElement('iframe');
-        framed.className = 'bb-poster';
-        framed.src = visuals.url + '/embed?bare';
-        framed.tabIndex = -1;
-        framed.title = 'Bashboard poster';
-        framed.setAttribute('aria-hidden', 'true');
-        $('.bb-stage').prepend(framed);
-        startSending();
-      }
-      button.setAttribute('aria-pressed', String(!!framed));
+      if (framed) return unframe();
+      framed = document.createElement('iframe');
+      framed.className = 'bb-poster';
+      framed.src = visuals.url + '/embed?bare';
+      framed.title = 'Bashboard poster';
+      framed.inert = true; // never takes focus, the pointer or a screen reader's attention
+      $('.bb-stage').prepend(framed);
+      $('.bb-mixbash').setAttribute('aria-pressed', 'true');
+      framedWait = window.setTimeout(() => {
+        unframe();
+        say('Bashboard did not answer: Mix & Bash is off.');
+      }, 5000);
     },
     on,
   );
