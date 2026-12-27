@@ -8,8 +8,11 @@ import { PROTOCOL, type ServerMsg } from '../src/shared/protocol.ts';
 import { NEUTRAL } from '../src/games/burrow/rules.ts';
 
 const PORT = 5196;
-const PLAYERS = 8;
-const IN_BURROW = 4;
+const IN_BURROW = 3;
+const IN_FUSE = 3; // bots fill the fourth place
+const IN_BACKBEAT = 2; // 8 in all: the arcade's limit
+const PLAYERS = IN_BURROW + IN_FUSE + IN_BACKBEAT;
+const PRESSES = 10; // per second, half the room's limit
 const SECONDS = 60;
 const DELAY = 150;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -37,11 +40,13 @@ for (let i = 0; i < 100 && !(await metrics().catch(() => null)); i++) await wait
 const stats = Array.from({ length: PLAYERS }, () => ({ steps: 0, changes: 0, bytes: 0 }));
 let ending = false;
 let rounds = 0;
+const heard = Array.from({ length: PLAYERS }, () => 0); // presses from the other Backbeat player
 for (const [n, s] of stats.entries()) {
   const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
   let at: [number, number] | null = null;
   let seq = 0;
-  const game = n < IN_BURROW ? 'burrow' : 'fuse';
+  const game = n < IN_BURROW ? 'burrow' : n < IN_BURROW + IN_FUSE ? 'fuse' : 'backbeat';
+  const slot = n - IN_BURROW - IN_FUSE;
   let phase = '';
   const answer = (m: object) =>
     setTimeout(() => ws.readyState === ws.OPEN && ws.send(JSON.stringify({ t: 'play', game, m })), DELAY / 2);
@@ -51,12 +56,26 @@ for (const [n, s] of stats.entries()) {
     setTimeout(() => {
       const outer: ServerMsg = JSON.parse(String(d));
       if (outer.t === 'welcome') ws.send(JSON.stringify({ t: 'open', game }));
+      if (outer.t === 'opened' && game === 'backbeat') {
+        let down = false;
+        const timer = setInterval(() => {
+          if (ws.readyState !== ws.OPEN) return clearInterval(timer);
+          down = !down;
+          ws.send(JSON.stringify({ t: 'play', game, m: { t: 'press', slot, down } }));
+        }, 1000 / PRESSES);
+      }
+      if (outer.t === 'play' && outer.m.t === 'press') {
+        s.bytes += String(d).length;
+        if (outer.m.slot !== slot) heard[n]++;
+        return;
+      }
+      if (outer.t === 'play' && game === 'backbeat') s.bytes += String(d).length;
       if (outer.t !== 'play' || (outer.m.t !== 'step' && outer.m.t !== 'state')) return;
       const m = outer.m;
       s.steps++;
       s.bytes += String(d).length;
       if (m.t === 'state') {
-        if (n === PLAYERS - 1 && m.phase === 'round' && phase !== 'round') rounds++;
+        if (n === IN_BURROW + IN_FUSE - 1 && m.phase === 'round' && phase !== 'round') rounds++;
         phase = m.phase;
         seq++;
         if (phase === 'wait' && seq % 10 === 0) answer({ t: 'ready', on: true });
@@ -84,6 +103,7 @@ for (const [n, s] of stats.entries()) {
 await wait(2000);
 await metrics(); // reading it starts the slowest-step measurement again
 const before = stats.map((s) => s.steps);
+const heardBefore = [...heard];
 const began = performance.now();
 let slowest = 0;
 let memory = 0;
@@ -96,7 +116,8 @@ while (performance.now() - began < SECONDS * 1000) {
   if (m.burrow_save_failures_total) problems.push('a save failed');
 }
 const expected = ((performance.now() - began) / 1000) * 20;
-const fewest = Math.min(...stats.map((s, i) => s.steps - before[i]));
+const fewest = Math.min(...stats.slice(0, IN_BURROW + IN_FUSE).map((s, i) => s.steps - before[i]));
+const fewestHeard = Math.min(...heard.slice(IN_BURROW + IN_FUSE).map((h, i) => h - heardBefore[IN_BURROW + IN_FUSE + i]));
 const changes = Math.max(...stats.map((s) => s.changes));
 const kbps = Math.max(...stats.map((s) => s.bytes)) / 1024 / SECONDS;
 ending = true;
@@ -105,10 +126,12 @@ if (fewest < expected * 0.983) problems.push('too few steps');
 if (slowest > 40) problems.push('a step was too slow');
 if (memory > 256) problems.push('too much memory');
 if (rounds < 2) problems.push('too few rounds of Short Fuse');
+if (fewestHeard < SECONDS * PRESSES * 0.9) problems.push('a Backbeat player missed presses from the other one');
 if (changes < 50) problems.push('the players hardly changed the world, so this proves little');
 console.log(
   `${PLAYERS} players: ${fewest} of ${Math.round(expected)} steps, slowest step ${slowest.toFixed(1)} ms, ` +
-    `memory ${memory.toFixed(0)} MB, ${changes} block changes, ${rounds} rounds, ${kbps.toFixed(1)} KB/s to a player at most`,
+    `memory ${memory.toFixed(0)} MB, ${changes} block changes, ${rounds} rounds, ${fewestHeard} Backbeat presses heard, ` +
+    `${kbps.toFixed(1)} KB/s to a player at most`,
 );
 console.log(problems.length ? 'FAIL: ' + [...new Set(problems)].join('; ') : 'PASS');
 process.exit(problems.length ? 1 : 0);
