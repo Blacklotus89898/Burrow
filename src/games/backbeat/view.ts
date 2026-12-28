@@ -155,7 +155,7 @@ export const openBackbeat: OpenView = (root, me) => {
   const toAudio = (t: number) => audioTime(t, off, performance.now() / 1000, ctx!.currentTime);
   function follow(): void {
     if (!player || !ctx || !roomClock || !samples.length) return;
-    const a = (c: Clock): Clock => ({ start: toAudio(c.start), bpm: c.bpm });
+    const a = (c: Clock): Clock => ({ ...c, start: toAudio(c.start) });
     player.follow(roomOld && a(roomOld), a(roomClock), toAudio(playFrom));
   }
   const down = new Set<number>(); // characters this page holds down
@@ -305,10 +305,11 @@ export const openBackbeat: OpenView = (root, me) => {
     const cover = $('.bb-start');
     cover.textContent = 'Making sounds...';
     try {
-      const bpm = roomClock?.bpm ?? stage.bpm;
-      const [buffers, hits] = await Promise.all([renderAll('dusk', bpm, c.sampleRate), renderHits('dusk', c.sampleRate)]);
+      const first = roomClock ?? { start: 0, bpm: stage.bpm, style: stage.style };
+      const style = first.style ?? 'dusk';
+      const [buffers, hits] = await Promise.all([renderAll(style, first.bpm, c.sampleRate), renderHits(style, c.sampleRate)]);
       if (ended.signal.aborted) return;
-      player = new Player(c, buffers, hits, bpm);
+      player = new Player(c, buffers, hits, first);
       player.run(playStage);
       follow();
       cover.hidden = true;
