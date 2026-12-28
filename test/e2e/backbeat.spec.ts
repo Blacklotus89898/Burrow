@@ -306,7 +306,7 @@ test('a poster that never answers is taken away with a note', async ({ page }) =
 test("every style's loops are heard and do not clip, near Dusk's loudness", async ({ page }) => {
   const peaks = (style: string) => page.evaluate((s) => (window as any).backbeat.peaks(s), style) as Promise<Record<string, number>>;
   const ids: string[] = await page.evaluate(() => (window as any).backbeat.styles());
-  expect(ids).toContain('lofi');
+  expect(ids).toEqual(expect.arrayContaining(['lofi', 'funk']));
   const dusk = await peaks('dusk');
   const loudest = (p: Record<string, number>, role: string) => Math.max(...Object.entries(p).filter(([id]) => id[0] === role).map(([, v]) => v));
   for (const id of ids) {

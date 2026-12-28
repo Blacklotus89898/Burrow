@@ -163,3 +163,10 @@ test('a Lo-fi stage round-trips as a bb3-l code', () => {
   expect(encode(s).startsWith('bb3-l-80-p-')).toBe(true);
   expect(decode(encode(s))).toEqual(s);
 });
+
+test('a Funk stage round-trips as a bb3-f code at 104', () => {
+  const s = newStage();
+  expect(apply(s, { t: 'style', style: 'funk' })).toBe(true);
+  expect(encode(s).startsWith('bb3-f-104-p-')).toBe(true);
+  expect(decode(encode(s))).toEqual(s);
+});
