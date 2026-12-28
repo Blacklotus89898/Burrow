@@ -1,4 +1,4 @@
-import { chordAt, env, every, hiss, hz, type Kit } from '../kit.ts';
+import { chordAt, env, every, hiss, hz, type Kit, tone } from '../kit.ts';
 import type { Style } from './index.ts';
 
 /** Chip: bright and quick, C G Am F, made of pulse waves and noise like an old game console. */
@@ -44,7 +44,7 @@ function pulse(k: Kit, n: number, t: number, peak: number, { duty = 0.5, a = 0.0
   o.stop(end);
 }
 /** A triangle-channel note: the console's bass, a stepped triangle. */
-const tri = (k: Kit, n: number, t: number, peak: number, h: number) => pulse(k, n, t, peak, { duty: 0.5, a: 0.002, h, r: 0.03 });
+const tri = (k: Kit, n: number, t: number, peak: number, h: number) => tone(k, 'triangle', hz(n), t, peak * 1.3, 0.002, h, 0.03);
 /** A drum on the noise channel, with a falling pitch blip for weight. */
 function thud(k: Kit, t: number, peak: number): void {
   const o = k.ctx.createOscillator();
