@@ -7,6 +7,7 @@ import type { BackbeatMsg, RoundMsg } from './room.ts';
 import { MIX_BARS } from './round.ts';
 import { ROLES, type Role, SOUNDS, soundById } from './sounds.ts';
 import { audible, decode, encode, MODES, newStage, SLOTS, type Stage, type StageMsg } from './stage.ts';
+import { surprise } from './surprise.ts';
 import { renderAll, renderHits } from './synth.ts';
 import { audioTime, offset, type Sample } from './sync.ts';
 import { visualMsg } from './visuals.ts';
@@ -40,7 +41,10 @@ const PAGE = `
       </div>
       <label>Tempo <input type="number" class="bb-tempo" min="${TEMPO.min}" max="${TEMPO.max}" step="1" /></label>
       <label>Save code <input class="bb-code" spellcheck="false" maxlength="200" /></label>
-      <button type="button" class="bb-load">Load</button>
+      <div class="bb-buttons">
+        <button type="button" class="bb-load">Load</button>
+        <button type="button" class="bb-surprise" title="A random band on the free characters and your own">Surprise</button>
+      </div>
       <button type="button" class="bb-letgo" hidden title="Free this character for somebody else">Let go</button>
       <button type="button" class="bb-visuals" hidden title="Bashboard in a second window, moving with the jam">Visuals</button>
       <button type="button" class="bb-mixbash" hidden aria-pressed="false" title="Bashboard's poster behind the stage, moving with the jam">Mix &amp; Bash</button>
@@ -255,7 +259,7 @@ export const openBackbeat: OpenView = (root, me) => {
     $('.bb-cancel').hidden = !(round?.phase === 'build' && round.starter === me);
     $('.bb-band').hidden = round?.phase !== 'results';
     $('.backbeat').dataset.round = round?.phase ?? '';
-    for (const q of ['.bb-tempo', '.bb-load', '[data-act="playing"]']) $<HTMLInputElement>(q).disabled = !!round;
+    for (const q of ['.bb-tempo', '.bb-load', '.bb-surprise', '[data-act="playing"]']) $<HTMLInputElement>(q).disabled = !!round;
   }
 
   /** Builds the vote buttons and the results, once per round message (never during a click). */
@@ -452,6 +456,8 @@ export const openBackbeat: OpenView = (root, me) => {
     on,
   );
   $('.bb-letgo').addEventListener('click', () => send?.({ t: 'letgo', slot: selected }), on);
+  // Online the room keeps the tempo, fills only free characters and your own, and skips sounds a friend has.
+  $('.bb-surprise').addEventListener('click', () => act({ t: 'load', code: encode(surprise(stage)) }), on);
   $('.bb-go').addEventListener('click', () => send?.({ t: 'round', minutes: Number($<HTMLSelectElement>('.bb-minutes').value) }), on);
   $('.bb-cancel').addEventListener('click', () => send?.({ t: 'cancel' }), on);
   $('.bb-band').addEventListener('click', () => send?.({ t: 'band' }), on);

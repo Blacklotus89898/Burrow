@@ -35,6 +35,9 @@ Drag it off the stage to empty it. Each character has a mode (**Tab** or the but
 characters 1-8 (or turn Loop ones on and off), **M** mutes and **S** solos the picked
 one, **Space** stops and starts. Loop changes start on the next bar.
 
+**Surprise** puts a random band on the stage: 1 or 2 looping sounds of every role, on random
+characters. Together it keeps the tempo and fills only free characters and your own.
+
 **Visuals** (shown when `BURROW_VISUALS_URL` is set) opens Bashboard in a second window, and its
 poster moves with the jam: Backbeat sends it the beat, the tempo and how loud each role is, about
 30 times a second, to that address only. Bashboard must list the arcade's address in its
