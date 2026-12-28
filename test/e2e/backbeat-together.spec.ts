@@ -295,3 +295,37 @@ test('a page that joins while a drop waits gets it', async ({ browser }) => {
   await expect(bo.locator('.bb-start')).toBeHidden({ timeout: 8000 });
   expect(Math.abs((await dropAt(bo)) - at)).toBeLessThan(0.02);
 });
+
+const bonusAt = async (p: Page) => {
+  await expect.poll(async () => ((await bb(p, 'bonuses')) as unknown[]).length, { timeout: 30_000 }).toBeGreaterThan(0);
+  return bb(p, 'roomTime', ((await bb(p, 'bonuses')) as { at: number }[])[0].at) as Promise<number>;
+};
+async function nightShift(p: Page) {
+  for (const [i, s] of ['b1', 'l3', 'v4'].entries()) {
+    await p.keyboard.press(String(i + 1));
+    await p.locator(`[data-sound="${s}"]`).click();
+  }
+}
+
+test("a combo's bonus starts on the same bar for both", async ({ browser }) => {
+  test.setTimeout(60_000);
+  const ana = await visit(browser);
+  const bo = await visit(browser);
+  await far(bo);
+  await inBackbeat(ana, 'Ana');
+  await inBackbeat(bo, 'Bob');
+  await nightShift(ana);
+  expect(Math.abs((await bonusAt(ana)) - (await bonusAt(bo)))).toBeLessThan(0.02);
+});
+
+test('a page that joins during a bonus plays the rest of it', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const ana = await visit(browser);
+  const bo = await visit(browser);
+  await inBackbeat(ana, 'Ana');
+  await nightShift(ana);
+  const at = await bonusAt(ana);
+  await expect.poll(async () => (await bb(ana, 'roomTime', await bb(ana, 'time'))) as number, { timeout: 15_000 }).toBeGreaterThan(at + 1);
+  await inBackbeat(bo, 'Bob');
+  expect(Math.abs((await bonusAt(bo)) - at)).toBeLessThan(0.02);
+});

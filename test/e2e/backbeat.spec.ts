@@ -430,3 +430,39 @@ test('every combo has a bonus tune in both parts, near the Dusk Voices loudness'
       }
     }
 });
+
+type Played = { id: string; at: number; until: number; keys: string[] };
+const playedBonuses = (page: Page) => bbe(page, 'bonuses') as Promise<Played[]>;
+
+test('a combo plays its bonus and its characters move', async ({ page }) => {
+  test.setTimeout(60_000);
+  await started(page);
+  await place(page, 0, 'b1');
+  await place(page, 1, 'l3');
+  await place(page, 2, 'v4'); // Night Shift
+  await place(page, 3, 'c1');
+  await expect.poll(async () => (await playedBonuses(page)).length, { timeout: 30_000 }).toBe(1);
+  const [b] = await playedBonuses(page);
+  expect(b.id).toBe('dusk-1');
+  expect(b.until - b.at).toBeCloseTo(9.6, 2);
+  await expect.poll(() => bbe(page, 'time'), { timeout: 15_000 }).toBeGreaterThan(b.at + 0.2);
+  for (const slot of [0, 1, 2]) await expect(page.locator(`[data-slot="${slot}"]`)).toHaveClass(/bb-move/);
+  await expect(page.locator('[data-slot="3"]')).not.toHaveClass(/bb-move/);
+  await expect.poll(() => bbe(page, 'time'), { timeout: 15_000 }).toBeGreaterThan(b.until + 0.2);
+  await expect(page.locator('[data-slot="0"]')).not.toHaveClass(/bb-move/);
+});
+
+test('a Switch during a bonus goes on in the chorus', async ({ page }) => {
+  test.setTimeout(60_000);
+  await started(page);
+  await place(page, 0, 'b1');
+  await place(page, 1, 'l3');
+  await place(page, 2, 'v4');
+  await expect.poll(async () => (await playedBonuses(page)).length, { timeout: 30_000 }).toBe(1);
+  const [b] = await playedBonuses(page);
+  await expect.poll(() => bbe(page, 'time'), { timeout: 15_000 }).toBeGreaterThan(b.at + 0.1);
+  await expect(page.locator('.bb-switch')).toBeEnabled({ timeout: 10_000 });
+  await page.keyboard.press('c');
+  await expect.poll(async () => (await playedBonuses(page))[0].keys.at(-1), { timeout: 10_000 }).toBe('dusk@100#chorus');
+  expect((await playedBonuses(page))[0].until).toBeCloseTo(b.until, 3);
+});

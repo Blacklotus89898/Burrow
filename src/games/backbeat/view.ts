@@ -1,6 +1,7 @@
 import type { OpenView } from '../view.ts';
 import { Player } from './audio.ts';
 import { barAt, barLength, barStart, BEATS, type Clock, LOOP_BARS, type Part, nextBar, TEMPO } from './beat.ts';
+import { comboById } from './combos.ts';
 import { type Claims, slotOf } from './online.ts';
 import { listenStage } from './plan.ts';
 import type { BackbeatMsg, RoundMsg } from './room.ts';
@@ -99,6 +100,7 @@ export const openBackbeat: OpenView = (root, me) => {
   let roomOld: Clock | null = null;
   let playFrom = -Infinity; // server time from which stage.playing holds
   let roomDrop: number | null = null; // server time of a dropped bar's start
+  let roomBonus: { id: string; at: number } | null = null; // the band's combo bonus, server time
   let samples: Sample[] = [];
   let off = 0;
   // A compare round: while building, the controls act on this player's private stage; the band waits.
@@ -173,6 +175,9 @@ export const openBackbeat: OpenView = (root, me) => {
     const a = (c: Clock): Clock => ({ ...c, start: toAudio(c.start) });
     player.follow(roomOld && a(roomOld), a(roomClock), toAudio(playFrom));
     player.drop(roomDrop === null ? null : toAudio(roomDrop));
+    // In Build a builder hears their own mix's bonus; Listen, Vote and Results play none.
+    const b = round ? (round.phase === 'build' && round.mine ? (round.bonus ?? null) : null) : roomBonus;
+    player.bonus(b && { id: b.id, at: toAudio(b.at) });
   }
   const down = new Set<number>(); // characters this page holds down
   /** A press on a Hit or Gate character: played here in solo, sent to the room online. */
@@ -234,6 +239,9 @@ export const openBackbeat: OpenView = (root, me) => {
   function showBar(): void {
     frame = requestAnimationFrame(showBar);
     showMoves();
+    const dancing = player?.bonusNow();
+    const sounds: string[] = dancing ? (comboById(dancing)?.sounds ?? []) : [];
+    chars.forEach((b, i) => b.classList.toggle('bb-move', !!stage.slots[i].sound && sounds.includes(stage.slots[i].sound!)));
     const c = player?.now();
     if (!c || !ctx) return;
     const pos = (ctx.currentTime - c.start) / barLength(c.bpm);
@@ -670,6 +678,7 @@ export const openBackbeat: OpenView = (root, me) => {
       clock: () => player?.now() ?? null,
       styles: () => STYLE_IDS,
       drops: () => player?.drops() ?? [],
+      bonuses: () => player?.bonuses() ?? [],
       chorusReady: () => player?.chorusReady() ?? false,
       /** The loudest sample of each loop this page made for a clock key, for the tests. */
       madePeaks: (key: string) => player?.madePeaks(key) ?? null,
@@ -743,6 +752,7 @@ export const openBackbeat: OpenView = (root, me) => {
         }
         stage = current();
         renderRound();
+        follow(); // a builder's own bonus comes with round messages
         draw();
         return;
       }
@@ -762,6 +772,7 @@ export const openBackbeat: OpenView = (root, me) => {
       roomOld = m.oldClock;
       playFrom = m.playFrom;
       roomDrop = m.drop;
+      roomBonus = m.bonus;
       for (const slot of [...down]) if (!mine(slot)) down.delete(slot);
       if (online && m.by && m.did && m.by !== me) say(SAY[m.did](m.by));
       follow();
