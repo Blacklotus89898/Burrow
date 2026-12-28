@@ -33,6 +33,19 @@ const keys = (k: Kit, n: number, at: number, peak: number, hold: number) => {
   tone(k, "sine", hz(n + 12), at, peak * 0.25, 0.002, 0, 0.35);
 };
 
+/** The set tunes, as makers: the verse and the chorus each give their own notes. */
+const doo =
+  (notes: number[][]) =>
+  (k: Kit): void =>
+    notes.forEach(([s, n, l]) => {
+      hiss(k, swing(k, s), 0.08, 0.02, "bandpass", 3000, 2); // the d of "doo"
+      sing(k, n, swing(k, s) + 0.015, l * k.step, "oo", 0.9);
+    });
+const lull =
+  (notes: number[][]) =>
+  (k: Kit): void =>
+    notes.forEach(([s, n, l]) => sing(k, n, s * k.step, l * k.step, "oo", 0.55));
+
 const loops: Style["loops"] = {
   b1: (k) => [0, 10, 16, 26].forEach((s) => kick(k, swing(k, s), 0.55)),
   b2: (k) =>
@@ -198,20 +211,16 @@ const loops: Style["loops"] = {
         ),
       ),
     ),
-  v1: (k) =>
-    [
-      [0, 69, 3],
-      [3, 72, 3],
-      [8, 71, 4],
-      [12, 67, 3],
-      [16, 67, 3],
-      [19, 64, 4],
-      [24, 64, 3],
-      [27, 60, 4],
-    ].forEach(([s, n, l]) => {
-      hiss(k, swing(k, s), 0.08, 0.02, "bandpass", 3000, 2); // the d of "doo"
-      sing(k, n, swing(k, s) + 0.015, l * k.step, "oo", 0.9);
-    }),
+  v1: doo([
+    [0, 69, 3],
+    [3, 72, 3],
+    [8, 71, 4],
+    [12, 67, 3],
+    [16, 67, 3],
+    [19, 64, 4],
+    [24, 64, 3],
+    [27, 60, 4],
+  ]),
   v2: (k) =>
     [0, 8, 16, 24].forEach((s) =>
       sing(k, k.chords[chordAt(s)][1], s * k.step, 7 * k.step, "mm", 0.75),
@@ -228,13 +237,12 @@ const loops: Style["loops"] = {
         1.2,
       );
     }),
-  v4: (k) =>
-    [
-      [0, 62, 8],
-      [8, 59, 8],
-      [16, 60, 8],
-      [24, 57, 8],
-    ].forEach(([s, n, l]) => sing(k, n, s * k.step, l * k.step, "oo", 0.55)),
+  v4: lull([
+    [0, 62, 8],
+    [8, 59, 8],
+    [16, 60, 8],
+    [24, 57, 8],
+  ]),
   v5: (k) =>
     [0, 8, 16, 24].forEach((s) =>
       k.chords[chordAt(s)].forEach((n) =>
@@ -373,6 +381,33 @@ export const lofi: Style = {
     [57, 60, 67], // Am7: A C G
   ],
   roots: [38, 43, 36, 45],
+  chorus: {
+    chords: [
+      [53, 57, 64], // Fmaj7: F A E
+      [52, 55, 62], // Em7: E G D
+      [62, 65, 72], // Dm7: D F C
+      [55, 59, 65], // G7: G B F
+    ],
+    roots: [41, 40, 38, 43],
+    loops: {
+      v1: doo([
+        [0, 69, 3],
+        [3, 72, 3],
+        [8, 71, 4],
+        [12, 67, 3],
+        [16, 69, 3],
+        [19, 65, 4],
+        [24, 67, 3],
+        [27, 71, 4],
+      ]),
+      v4: lull([
+        [0, 64, 8],
+        [8, 62, 8],
+        [16, 60, 8],
+        [24, 59, 8],
+      ]),
+    },
+  },
   names: {
     b1: "Pillow",
     b2: "Dust",

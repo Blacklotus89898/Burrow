@@ -45,6 +45,9 @@ const shout = (k: Kit, n: number, t: number, vowel: string, peak: number, len = 
   sing(k, n, t + 0.02, len, vowel, peak);
 };
 
+/** The soul line, as a maker: the verse and the chorus each give their own notes. */
+const soul = (notes: number[][]) => (k: Kit) => notes.forEach(([s, n, l]) => sing(k, n, at(k, s), l * k.step, 'eh', 0.85));
+
 const loops: Style['loops'] = {
   b1: (k) => [0, 3, 10, 16, 19, 22, 26].forEach((s) => punch(k, at(k, s), s % 16 === 0 ? 0.62 : 0.48)),
   b2: (k) => [4, 12, 20, 28].forEach((s) => crack(k, at(k, s), 0.5)),
@@ -102,15 +105,14 @@ const loops: Style['loops'] = {
       const t = at(k, s);
       shout(k, k.chords[chordAt(s)][2] + 12, t, 'oo', 1.0, 0.3);
     }),
-  v4: (k) =>
-    [
-      [0, 68, 3],
-      [4, 71, 2],
-      [7, 73, 5],
-      [16, 73, 3],
-      [20, 71, 2],
-      [23, 68, 5],
-    ].forEach(([s, n, l]) => sing(k, n, at(k, s), l * k.step, 'eh', 0.85)),
+  v4: soul([
+    [0, 68, 3],
+    [4, 71, 2],
+    [7, 73, 5],
+    [16, 73, 3],
+    [20, 71, 2],
+    [23, 68, 5],
+  ]),
   v5: (k) => [0, 8, 16, 24].forEach((s) => k.chords[chordAt(s)].forEach((n) => sing(k, n + 12, at(k, s), 2 * k.step, 'ah', 0.3))),
 };
 
@@ -149,6 +151,7 @@ const hits: Style['hits'] = {
 
 const E9 = [56, 62, 66]; // G# D F#
 const A9 = [61, 67, 71]; // C# G B
+const B9 = [63, 69, 73]; // D# A C#
 
 export const funk: Style = {
   id: 'funk',
@@ -157,6 +160,20 @@ export const funk: Style = {
   tint: '#40203a',
   chords: [E9, E9, A9, E9],
   roots: [40, 40, 45, 40],
+  chorus: {
+    chords: [A9, A9, B9, E9],
+    roots: [45, 45, 47, 40],
+    loops: {
+      v4: soul([
+        [0, 73, 3],
+        [4, 76, 2],
+        [7, 79, 5],
+        [16, 75, 3],
+        [20, 73, 2],
+        [23, 71, 5],
+      ]),
+    },
+  },
   names: {
     b1: 'Stomp',
     b2: 'Crack',

@@ -58,6 +58,11 @@ function thud(k: Kit, t: number, peak: number): void {
 }
 const snare = (k: Kit, t: number, peak: number) => hiss(k, t, peak, 0.12, 'highpass', 1200);
 
+/** The set tunes, as makers: the verse and the chorus each give their own notes. */
+const bleep = (notes: number[][]) => (k: Kit) => notes.forEach(([s, n, l]) => pulse(k, n, at(k, s), 0.22, { duty: 0.5, h: (l - 0.5) * k.step, r: 0.04, vibrato: 12 }));
+const hero = (notes: number[][]) => (k: Kit) => notes.forEach(([s, n, l]) => pulse(k, n, at(k, s), 0.22, { duty: 0.25, a: 0.01, h: (l - 1) * k.step, r: 0.1, slide: -1, vibrato: 20 }));
+const echo = (notes: number[][]) => (k: Kit) => notes.forEach(([s, n]) => [0, 3, 6].forEach((e, i) => pulse(k, n, at(k, s + e), 0.2 * 0.5 ** i, { duty: 0.5, h: k.step, r: 0.03 })));
+
 const loops: Style['loops'] = {
   b1: (k) => [0, 6, 8, 16, 22, 24, 28].forEach((s) => thud(k, at(k, s), 0.5)),
   b2: (k) => [4, 12, 20, 28].forEach((s) => snare(k, at(k, s), 0.3)),
@@ -82,41 +87,38 @@ const loops: Style['loops'] = {
       k.chords[chordAt(s)].forEach((n, i) => pulse(k, n + 12, at(k, s) + i * 0.02, 0.07, { duty: 0.25, a: 0.01, h: 2 * k.step, r: 0.3, slide: -2 })),
     ),
   // The "voices": bleepy leads.
-  v1: (k) =>
-    [
-      [0, 76, 2],
-      [2, 79, 2],
-      [4, 84, 4],
-      [10, 83, 2],
-      [12, 79, 4],
-      [16, 81, 2],
-      [18, 84, 2],
-      [20, 81, 4],
-      [24, 77, 2],
-      [26, 79, 6],
-    ].forEach(([s, n, l]) => pulse(k, n, at(k, s), 0.22, { duty: 0.5, h: (l - 0.5) * k.step, r: 0.04, vibrato: 12 })),
+  v1: bleep([
+    [0, 76, 2],
+    [2, 79, 2],
+    [4, 84, 4],
+    [10, 83, 2],
+    [12, 79, 4],
+    [16, 81, 2],
+    [18, 84, 2],
+    [20, 81, 4],
+    [24, 77, 2],
+    [26, 79, 6],
+  ]),
   v2: (k) => [6, 14, 22, 30].forEach((s) => pulse(k, k.chords[chordAt(s)][0] + 12, at(k, s), 0.24, { duty: 0.25, h: k.step, r: 0.05, slide: 5 })),
   v3: (k) => [2, 10, 18, 26].forEach((s) => [0, 0.04, 0.08].forEach((d, i) => pulse(k, k.chords[chordAt(s)][i] + 24, at(k, s) + d, 0.18, { duty: 0.125, r: 0.04 }))),
-  v4: (k) =>
-    [
-      [0, 72, 6],
-      [6, 74, 2],
-      [8, 71, 8],
-      [16, 72, 4],
-      [20, 76, 4],
-      [24, 77, 8],
-    ].forEach(([s, n, l]) => pulse(k, n, at(k, s), 0.22, { duty: 0.25, a: 0.01, h: (l - 1) * k.step, r: 0.1, slide: -1, vibrato: 20 })),
-  v5: (k) =>
-    [
-      [0, 79],
-      [4, 76],
-      [8, 79],
-      [12, 74],
-      [16, 76],
-      [20, 72],
-      [24, 77],
-      [28, 72],
-    ].forEach(([s, n]) => [0, 3, 6].forEach((e, i) => pulse(k, n, at(k, s + e), 0.2 * 0.5 ** i, { duty: 0.5, h: k.step, r: 0.03 }))),
+  v4: hero([
+    [0, 72, 6],
+    [6, 74, 2],
+    [8, 71, 8],
+    [16, 72, 4],
+    [20, 76, 4],
+    [24, 77, 8],
+  ]),
+  v5: echo([
+    [0, 79],
+    [4, 76],
+    [8, 79],
+    [12, 74],
+    [16, 76],
+    [20, 72],
+    [24, 77],
+    [28, 72],
+  ]),
 };
 
 /** One note of each sound's character, for Hit mode. chord: 0..3 (C G Am F). */
@@ -158,6 +160,47 @@ export const chip: Style = {
     [57, 60, 65], // F: A C F
   ],
   roots: [36, 43, 45, 41],
+  chorus: {
+    chords: [
+      [57, 60, 65], // F: A C F
+      [59, 62, 67], // G: B D G
+      [56, 59, 64], // E: G# B E
+      [57, 60, 64], // Am: A C E
+    ],
+    roots: [41, 43, 40, 45],
+    loops: {
+      v1: bleep([
+        [0, 77, 2],
+        [2, 81, 2],
+        [4, 84, 4],
+        [10, 83, 2],
+        [12, 79, 4],
+        [16, 80, 2],
+        [18, 83, 2],
+        [20, 88, 4],
+        [24, 84, 2],
+        [26, 81, 6],
+      ]),
+      v4: hero([
+        [0, 72, 6],
+        [6, 74, 2],
+        [8, 74, 8],
+        [16, 71, 4],
+        [20, 76, 4],
+        [24, 72, 8],
+      ]),
+      v5: echo([
+        [0, 77],
+        [4, 72],
+        [8, 79],
+        [12, 74],
+        [16, 76],
+        [20, 80],
+        [24, 81],
+        [28, 76],
+      ]),
+    },
+  },
   names: {
     b1: 'Bonk',
     b2: 'Zap',

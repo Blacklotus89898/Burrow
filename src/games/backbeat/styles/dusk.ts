@@ -1,9 +1,28 @@
-import { every, hiss, hz, kick, lowpass, sing, tone, chordAt } from "../kit.ts";
+import { every, hiss, hz, kick, type Kit, lowpass, sing, tone, chordAt } from "../kit.ts";
 import type { Style } from "./index.ts";
 
 /** Dusk: the first style. A minor over Am F C G, half a bar each. */
 
 /** Each recipe books its notes for one 2-bar loop. */
+/** The set tunes, as makers: the verse and the chorus each give their own notes. */
+const oo =
+  (notes: number[][]) =>
+  (k: Kit): void =>
+    notes.forEach(([s, n, l]) => sing(k, n, s * k.step, l * k.step, "oo", 1));
+const hey =
+  (notes: number[][]) =>
+  (k: Kit): void =>
+    notes.forEach(([s, n]) => {
+      hiss(k, s * k.step, 0.15, 0.05, "bandpass", 2500, 1);
+      sing(k, n, s * k.step + 0.02, 2 * k.step, "eh", 1.3);
+    });
+const hum =
+  (notes: number[][]) =>
+  (k: Kit): void =>
+    notes.forEach(([s, n, l]) =>
+      sing(k, n - 12, s * k.step, l * k.step, "mm", 0.55),
+    );
+
 const loops: Style["loops"] = {
   b1: (k) => [0, 8, 10, 16, 24, 27].forEach((s) => kick(k, s * k.step)),
   b2: (k) =>
@@ -204,36 +223,31 @@ const loops: Style["loops"] = {
         ),
       ),
     ),
-  v1: (k) =>
-    [
-      [0, 69, 6],
-      [8, 69, 4],
-      [12, 72, 4],
-      [16, 67, 6],
-      [24, 67, 8],
-    ].forEach(([s, n, l]) => sing(k, n, s * k.step, l * k.step, "oo", 1)),
+  v1: oo([
+    [0, 69, 6],
+    [8, 69, 4],
+    [12, 72, 4],
+    [16, 67, 6],
+    [24, 67, 8],
+  ]),
   v2: (k) =>
     [0, 8, 16, 24].forEach((s) =>
       sing(k, k.chords[chordAt(s)][2], s * k.step, 7 * k.step, "ah", 0.75),
     ),
-  v3: (k) =>
-    [12, 28].forEach((s) => {
-      hiss(k, s * k.step, 0.15, 0.05, "bandpass", 2500, 1);
-      sing(k, 64, s * k.step + 0.02, 2 * k.step, "eh", 1.3);
-    }),
-  v4: (k) =>
-    [
-      [0, 76, 3],
-      [3, 74, 3],
-      [6, 72, 2],
-      [8, 72, 8],
-      [16, 71, 3],
-      [19, 72, 3],
-      [22, 74, 2],
-      [24, 71, 8],
-    ].forEach(([s, n, l]) =>
-      sing(k, n - 12, s * k.step, l * k.step, "mm", 0.55),
-    ),
+  v3: hey([
+    [12, 64],
+    [28, 64],
+  ]),
+  v4: hum([
+    [0, 76, 3],
+    [3, 74, 3],
+    [6, 72, 2],
+    [8, 72, 8],
+    [16, 71, 3],
+    [19, 72, 3],
+    [22, 74, 2],
+    [24, 71, 8],
+  ]),
   v5: (k) =>
     [0, 8, 16, 24].forEach((s) =>
       k.chords[chordAt(s)].forEach((n) =>
@@ -361,6 +375,38 @@ export const dusk: Style = {
     [55, 59, 62], // G
   ],
   roots: [45, 41, 48, 43],
+  chorus: {
+    chords: [
+      [53, 57, 60], // F
+      [55, 59, 62], // G
+      [52, 55, 59], // Em
+      [57, 60, 64], // Am
+    ],
+    roots: [41, 43, 40, 45],
+    loops: {
+      v1: oo([
+        [0, 72, 6],
+        [8, 74, 4],
+        [12, 71, 4],
+        [16, 71, 6],
+        [24, 72, 8],
+      ]),
+      v3: hey([
+        [12, 67],
+        [28, 64],
+      ]),
+      v4: hum([
+        [0, 77, 3],
+        [3, 76, 3],
+        [6, 74, 2],
+        [8, 74, 8],
+        [16, 71, 3],
+        [19, 74, 3],
+        [22, 76, 2],
+        [24, 76, 8],
+      ]),
+    },
+  },
   names: {
     b1: "Thump",
     b2: "Shuffle",

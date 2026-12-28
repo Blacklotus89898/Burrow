@@ -44,3 +44,22 @@ test('each style makes its own sounds: no loop or hit is borrowed from another s
           expect(styleOf(a).hits[x.id], `${a} ${b} ${x.id} hit`).not.toBe(styleOf(b).hits[x.id]);
         }
 });
+
+test('every style has a chorus of 4 chords of 3 notes and 4 roots, different from its verse', () => {
+  for (const id of STYLE_IDS) {
+    const s = styleOf(id);
+    expect(s.chorus.chords, id).toHaveLength(4);
+    for (const c of s.chorus.chords) expect(c).toHaveLength(3);
+    expect(s.chorus.roots, id).toHaveLength(4);
+    expect(s.chorus.chords, id).not.toEqual(s.chords);
+  }
+});
+
+test('chorus tunes are Voices only, and the fixed melodies have one', () => {
+  const need = { dusk: ['v1', 'v3', 'v4'], lofi: ['v1', 'v4'], funk: ['v4'], chip: ['v1', 'v4', 'v5'] };
+  for (const id of STYLE_IDS) {
+    const tunes = Object.keys(styleOf(id).chorus.loops);
+    for (const k of tunes) expect(k[0], `${id} ${k}`).toBe('v');
+    expect(tunes, id).toEqual(expect.arrayContaining(need[id]));
+  }
+});

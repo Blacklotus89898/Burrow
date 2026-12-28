@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { clockAt, barAt, barLength, barStart, beatLength, beatStart, chordAtBeat, nextBar, nextBeat } from '../src/games/backbeat/beat.ts';
+import { clockAt, clockKey, barAt, barLength, barStart, beatLength, beatStart, chordAtBeat, nextBar, nextBeat } from '../src/games/backbeat/beat.ts';
 import { ROLES, SOUNDS, soundById } from '../src/games/backbeat/sounds.ts';
 
 test('bar length at 100 bpm is 2.4 s', () => expect(barLength(100)).toBeCloseTo(2.4));
@@ -43,4 +43,10 @@ test('until a new tempo starts, the clock heard is still the old one', () => {
   expect(clockAt(old, fresh, 11.9)).toBe(old);
   expect(clockAt(old, fresh, 12)).toBe(fresh);
   expect(clockAt(null, fresh, 3)).toBe(fresh);
+});
+
+test('clockKey names the chorus apart from the verse', () => {
+  expect(clockKey({ start: 0, bpm: 104, style: 'funk' })).toBe('funk@104');
+  expect(clockKey({ start: 0, bpm: 104, style: 'funk', part: 'chorus' })).toBe('funk@104#chorus');
+  expect(clockKey({ start: 0, bpm: 104, style: 'funk', part: 'verse' })).toBe('funk@104');
 });

@@ -21,6 +21,8 @@ export type Style = {
   names: Record<SoundId, string>;
   loops: Record<SoundId, (k: Kit) => void>;
   hits: Record<SoundId, (k: Kit, chord: number) => void>;
+  /** The second set of chords Switch moves the band to; loops with a set melody have a chorus tune. */
+  chorus: { chords: number[][]; roots: number[]; loops: Partial<Record<SoundId, (k: Kit) => void>> };
 };
 
 const STYLES: Partial<Record<StyleId, Style>> = { dusk, lofi, funk, chip };
