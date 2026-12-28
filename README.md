@@ -39,7 +39,7 @@ one, **Space** stops and starts. Loop changes start on the next bar.
 characters. Together it keeps the tempo and fills only free characters and your own.
 
 **Styles** change the whole song: **Dusk** (the first one, 100 bpm), **Lo-fi** (slow and warm,
-80 bpm) and **Funk** (tight 16ths, slap bass and horns, 104 bpm). Each style has its own 20 sounds with their own names. Switching keeps where everyone
+80 bpm), **Funk** (tight 16ths, slap bass and horns, 104 bpm) and **Chip** (pulse waves and noise drums like an old game console, 128 bpm). Each style has its own 20 sounds with their own names. Switching keeps where everyone
 stands and what they hold, and sets the style's tempo. Together a switch is shared like a tempo:
 everyone hears it from the same bar, about 2 s later. Save codes remember the style; older codes
 load as Dusk. During a compare round the style stays as it was when the round started.
