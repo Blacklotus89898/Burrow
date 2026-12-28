@@ -74,6 +74,7 @@ The owner asked for more music and more fun, in the order Styles, then Live move
 
 ### Who found it
 - The room keeps, for each character, who made its last change (put, toggle, mute, mode, or a load or Surprise that changed it). The credit for a find goes to whoever made the latest change among the combo's characters, the one who completed it. A style switch or the band starting can also complete a combo; then the credit goes to whoever switched or started it.
+- **Surprise and save codes don't find** (the owner's pick). A combo whose latest change came from a load, whether Surprise, a pasted code or album Load, still plays its bonus. But it is not recorded as found, so the album stays a hunt. It can be found later, once someone completes it by hand (after it breaks and comes back).
 - **A find is recorded when its bonus is booked**, not when it plays. A new combo waiting its turn is recorded when its own bonus is booked.
 - In a round's Build phase, the credit goes to the builder.
 
