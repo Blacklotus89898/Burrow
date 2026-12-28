@@ -259,13 +259,14 @@ export class BackbeatRoom implements Room {
     const stage = this.o.stage;
     if (bpm === stage.bpm && style === stage.style) return;
     const now = this.now();
+    const shown = style !== stage.style; // pages let go of what they hold when the style they show changes
     stage.bpm = bpm;
     stage.style = style;
     const playing = clockAt(this.o.oldClock, this.o.clock, now);
     const switched = style !== (playing.style ?? 'dusk');
     this.o.oldClock = playing;
     this.o.clock = retime(playing, bpm, now, switched ? STYLE_MARGIN : undefined, style);
-    if (switched) for (const n of [...this.held.keys()]) this.release(n);
+    if (switched || shown) for (const n of [...this.held.keys()]) this.release(n);
   }
 
   private stageMsg(extra?: { by: string; did: Did }): BackbeatMsg {

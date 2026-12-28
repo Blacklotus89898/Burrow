@@ -438,6 +438,16 @@ describe('styles', () => {
     expect(s.clock.start).toBeGreaterThanOrEqual(101.3 + STYLE_MARGIN);
   });
 
+  test('a switch undone before it starts still lets go of what was held in between', () => {
+    const { time, room, got } = setup();
+    time.now = 100.5;
+    room.input('A', { t: 'style', style: 'lofi' });
+    room.input('B', { t: 'press', slot: 4, down: true });
+    time.now = 101;
+    room.input('A', { t: 'style', style: 'dusk' }); // the page shows another style: it lets go
+    expect(pressesOf(got.A, 4).at(-1)).toMatchObject({ down: false });
+  });
+
   test('a switch to the style already playing changes nothing', () => {
     const { room, last } = setup();
     room.input('A', { t: 'style', style: 'dusk' });
