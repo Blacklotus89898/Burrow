@@ -587,3 +587,93 @@ describe('a playing drop', () => {
     expect(last('A').drop).toBe(102.4);
   });
 });
+
+describe('combos', () => {
+  const NIGHT = ['b1', 'l3', 'v4']; // dusk-1
+  /** Moves the room's time to `to`, stepping every 0.1 s. */
+  const go = (time: { now: number }, room: BackbeatRoom, to: number) => {
+    while (time.now < to - 1e-9) {
+      time.now = Math.round((time.now + 0.1) * 10) / 10;
+      room.step();
+    }
+  };
+  const putAll = (room: BackbeatRoom, who: 'A' | 'B', sounds: string[], from = 0) => sounds.forEach((sound, i) => room.input(who, { t: 'put', slot: from + i, sound }));
+
+  test('the room books a combo bonus for everyone on a loop line', () => {
+    const { time, room, last } = setup();
+    room.step();
+    putAll(room, 'A', NIGHT);
+    expect(last('A').bonus).toBeNull();
+    go(time, room, 105);
+    for (const n of ['A', 'B'] as const) {
+      expect(last(n).bonus.id).toBe('dusk-1');
+      expect(last(n).bonus.at).toBeCloseTo(109.6, 6);
+    }
+  });
+
+  test('a joiner during a bonus gets it', () => {
+    const { time, room, got, join, last } = setup();
+    room.step();
+    putAll(room, 'A', NIGHT);
+    go(time, room, 112);
+    room.leave('B', false);
+    got.B = [];
+    join('B');
+    expect(last('B').bonus).toMatchObject({ id: 'dusk-1' });
+  });
+
+  test('a tempo change before the bonus starts cancels it', () => {
+    const { time, room, last } = setup();
+    room.step();
+    putAll(room, 'A', NIGHT);
+    go(time, room, 105);
+    room.input('B', { t: 'tempo', bpm: 120 });
+    expect(last('A').bonus).toBeNull();
+    go(time, room, 140);
+    const b = last('A').bonus ?? room['watch'].bonus(time.now);
+    const c = last('A').clock;
+    if (b) expect(((b.at - c.start) / 4) % 1).toBeCloseTo(0, 6); // only ever on a loop line of the new clock
+  });
+
+  test('a style change cuts a playing bonus at the new clock start', () => {
+    const { time, room, last } = setup();
+    room.step();
+    putAll(room, 'A', NIGHT);
+    go(time, room, 110);
+    room.input('A', { t: 'style', style: 'chip' });
+    const start = last('A').clock.start;
+    expect(last('A').bonus).toMatchObject({ id: 'dusk-1' });
+    go(time, room, start + 0.1);
+    room.input('A', { t: 'put', slot: 7, sound: 'c1' });
+    expect(last('A').bonus).toBeNull();
+  });
+
+  test('stopping the band cancels a waiting bonus', () => {
+    const { time, room, last } = setup();
+    room.step();
+    putAll(room, 'A', NIGHT);
+    go(time, room, 105);
+    room.input('B', { t: 'playing', on: false });
+    expect(last('A').bonus).toBeNull();
+  });
+
+  test('during Build a builder own combo is booked in their round message only', () => {
+    const { time, room, got, last } = setup();
+    room.input('A', { t: 'round', minutes: 2 });
+    room.step();
+    putAll(room, 'B', NIGHT);
+    go(time, room, 106);
+    expect(last('B', 'round').bonus).toMatchObject({ id: 'dusk-1' });
+    expect(got.A.filter((m) => m.t === 'round').some((m) => m.bonus)).toBe(false);
+    expect(last('A').bonus ?? null).toBeNull();
+  });
+
+  test('starting a round cancels the band waiting bonus', () => {
+    const { time, room, last } = setup();
+    room.step();
+    putAll(room, 'A', NIGHT);
+    go(time, room, 105);
+    room.input('A', { t: 'round', minutes: 2 });
+    expect(last('A').bonus).toBeNull();
+  });
+});
