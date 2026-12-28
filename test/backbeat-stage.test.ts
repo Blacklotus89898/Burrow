@@ -156,3 +156,10 @@ test('a style message sets the style and its tempo; an unknown one is refused', 
   expect(apply(s, { t: 'style', style: 'disco' } as never)).toBe(false);
   expect(s.style).toBe('dusk');
 });
+
+test('a Lo-fi stage round-trips as a bb3-l code', () => {
+  const s = newStage();
+  apply(s, { t: 'style', style: 'lofi' });
+  expect(encode(s).startsWith('bb3-l-80-p-')).toBe(true);
+  expect(decode(encode(s))).toEqual(s);
+});

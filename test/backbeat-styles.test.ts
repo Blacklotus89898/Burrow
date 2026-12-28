@@ -34,3 +34,13 @@ test("soundName gives the style's names: Dusk keeps today's", () => {
   expect(soundName('dusk', 'v5')).toBe('Choir');
   expect(styleOf('dusk').tempo).toBe(100);
 });
+
+test('each style makes its own sounds: no loop or hit is borrowed from another style', () => {
+  for (const a of STYLE_IDS)
+    for (const b of STYLE_IDS)
+      if (a !== b)
+        for (const x of SOUNDS) {
+          expect(styleOf(a).loops[x.id], `${a} ${b} ${x.id}`).not.toBe(styleOf(b).loops[x.id]);
+          expect(styleOf(a).hits[x.id], `${a} ${b} ${x.id} hit`).not.toBe(styleOf(b).hits[x.id]);
+        }
+});

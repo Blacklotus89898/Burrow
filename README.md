@@ -38,6 +38,12 @@ one, **Space** stops and starts. Loop changes start on the next bar.
 **Surprise** puts a random band on the stage: 1 or 2 looping sounds of every role, on random
 characters. Together it keeps the tempo and fills only free characters and your own.
 
+**Styles** change the whole song: **Dusk** (the first one, 100 bpm) and **Lo-fi** (slow and warm,
+80 bpm). Each style has its own 20 sounds with their own names. Switching keeps where everyone
+stands and what they hold, and sets the style's tempo. Together a switch is shared like a tempo:
+everyone hears it from the same bar, about 2 s later. Save codes remember the style; older codes
+load as Dusk. During a compare round the style stays as it was when the round started.
+
 **Visuals** (shown when `BURROW_VISUALS_URL` is set) opens Bashboard in a second window, and its
 poster moves with the jam: Backbeat sends it the beat, the tempo and how loud each role is, about
 30 times a second, to that address only. Bashboard must list the arcade's address in its
