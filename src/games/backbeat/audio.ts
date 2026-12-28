@@ -1,10 +1,9 @@
-import { type Clock, clockAt, clockKey, nextBar } from './beat.ts';
+import { barLength, type Clock, clockAt, clockKey, nextBar, type Part } from './beat.ts';
 import { placeSound } from './place.ts';
 import { gateCatchUp, gateHeld, gateStop, type Hit, newPresses, planHits, planOn, type Remote, remoteHits, sameClock, type Segment } from './plan.ts';
 import { ROLES, type Role, soundById } from './sounds.ts';
 import { SLOTS, type Stage } from './stage.ts';
 import { renderAll, renderHits } from './synth.ts';
-import type { StyleId } from './styles/index.ts';
 
 const TICK = 25; // ms
 const KEEP = 64;
@@ -16,6 +15,8 @@ export type Booked = (Segment & { kind: 'loop' }) | (Hit & { kind: 'hit' });
 
 interface Chain {
   input: GainNode;
+  drop: GainNode; // dips for a Drop
+
   pan: StereoPannerNode;
   room: GainNode;
   meter: AnalyserNode;
@@ -39,8 +40,11 @@ export class Player {
   private oldClock: Clock | null = null; // heard until the new tempo's first bar
   private rendered = new Map<string, Map<string, AudioBuffer>>(); // loop sounds by clockKey (style@bpm)
   private rendering = new Set<string>();
-  private hits = new Map<StyleId, Map<string, AudioBuffer>>(); // hit sounds by style
-  private renderingHits = new Set<StyleId>();
+  private hits = new Map<string, Map<string, AudioBuffer>>(); // hit sounds by style and part (hitKey)
+  private renderingHits = new Set<string>();
+  private chorusHeld = false; // tests: chorus sounds are not made while this holds
+  private dropped: { at: number; until: number; slots: number[] }[] = [];
+  private dropAt: number | null = null;
   private hitClock: Clock | null = null;
   private presses = newPresses();
   private remote = new Map<number, Remote>();
@@ -60,7 +64,7 @@ export class Player {
     first: Clock,
   ) {
     this.rendered.set(clockKey(first), buffers);
-    this.hits.set(first.style ?? 'dusk', hits);
+    this.hits.set(hitKey(first), hits);
     const squash = ctx.createDynamicsCompressor();
     squash.threshold.value = -14;
     this.master = ctx.createGain();
@@ -71,14 +75,15 @@ export class Player {
     this.reverb.connect(this.master);
     this.chains = Array.from({ length: SLOTS }, () => {
       const input = ctx.createGain();
+      const drop = ctx.createGain();
       const pan = ctx.createStereoPanner();
       const room = ctx.createGain();
-      input.connect(pan).connect(this.master);
+      input.connect(drop).connect(pan).connect(this.master);
       pan.connect(room).connect(this.reverb);
       const meter = ctx.createAnalyser();
       meter.fftSize = 1024;
-      input.connect(meter); // a tap only: the meter goes nowhere
-      return { input, pan, room, meter, placed: '' };
+      drop.connect(meter); // a tap only: the meter goes nowhere
+      return { input, drop, pan, room, meter, placed: '' };
     });
   }
 
@@ -116,6 +121,56 @@ export class Player {
     return out;
   }
 
+  /** A Drop: from `at` (audio seconds, a bar line) for one bar, every character that does not hold
+   *  a Beat is silent. null: none. A changed drop undoes the dips booked for the last one. */
+  drop(at: number | null): void {
+    if (at === this.dropAt) return;
+    this.dropAt = at;
+    const now = this.ctx.currentTime;
+    for (const c of this.chains) {
+      c.drop.gain.cancelScheduledValues(0);
+      c.drop.gain.setValueAtTime(1, now);
+    }
+    if (at === null || !this.clock) return void (this.dropped = []);
+    const until = at + barLength(clockAt(this.oldClock, this.clock, at + SLACK).bpm);
+    if (until <= now) return void (this.dropped = []);
+    const slots = this.getStage(at).slots.flatMap((x, i) => (soundById(x.sound ?? '')?.role === 'beats' ? [] : [i]));
+    const ramp = 0.005;
+    for (const i of slots) {
+      const g = this.chains[i].drop.gain;
+      if (at - ramp > now) {
+        g.setValueAtTime(1, at - ramp);
+        g.linearRampToValueAtTime(0, at);
+      } else g.setValueAtTime(0, now); // joined during the dropped bar
+      g.setValueAtTime(0, until - ramp);
+      g.linearRampToValueAtTime(1, until);
+    }
+    this.dropped = [{ at, until, slots }];
+  }
+
+  /** The dips booked for the drop, for tests. */
+  drops(): { at: number; until: number; slots: number[] }[] {
+    return this.dropped;
+  }
+
+  /** Both parts of the latest clock are made: a Switch will be heard at once. */
+  chorusReady(): boolean {
+    if (!this.clock) return false;
+    return (['verse', 'chorus'] as Part[]).every((part) => this.rendered.has(clockKey({ ...this.clock!, part })));
+  }
+
+  /** Tests: while on, chorus sounds are not made, so a page plays the verse in their place. */
+  holdChorus(on: boolean): void {
+    this.chorusHeld = on;
+  }
+
+  /** The key of the loop sounds to play for a clock key: its own, else the same clock's verse. */
+  private made(key: string): string | undefined {
+    if (this.rendered.has(key)) return key;
+    const verse = key.replace('#chorus', '');
+    return this.rendered.has(verse) ? verse : undefined;
+  }
+
   /** The clock bars are counted on, for drawing. */
   now(): Clock | null {
     return this.clock && clockAt(this.oldClock, this.clock, this.ctx.currentTime);
@@ -142,8 +197,9 @@ export class Player {
         this.gates.add(slot);
         const c = this.playing();
         const booked = c ? nextBar(c, this.bookedUntil + SLACK) - 1 : -Infinity;
-        const late = c && this.rendered.has(clockKey(c)) ? gateCatchUp(c, this.getStage(), slot, booked, this.ctx.currentTime, this.playFrom) : null;
-        if (late) this.playGate({ ...late, key: clockKey(c!) });
+        const key = c && this.made(clockKey(c));
+        const late = c && key ? gateCatchUp(c, this.getStage(), slot, booked, this.ctx.currentTime, this.playFrom) : null;
+        if (late) this.playGate({ ...late, key: key! });
       }
       return;
     }
@@ -168,8 +224,9 @@ export class Player {
       if (!this.clock) return;
       const c = clockAt(this.oldClock, this.clock, at);
       const booked = nextBar(c, this.bookedUntil + SLACK) - 1;
-      const late = this.rendered.has(clockKey(c)) ? gateCatchUp(c, this.getStage(), slot, booked, at, this.playFrom) : null;
-      if (late && late.at >= this.ctx.currentTime) this.playGate({ ...late, key: clockKey(c) });
+      const key = this.made(clockKey(c));
+      const late = key ? gateCatchUp(c, this.getStage(), slot, booked, at, this.playFrom) : null;
+      if (late && late.at >= this.ctx.currentTime) this.playGate({ ...late, key: key! });
     }
   }
 
@@ -206,8 +263,9 @@ export class Player {
     for (const [slot, g] of this.remoteGates)
       if (stage.slots[slot]?.mode !== 'gate' || (g.until !== null && g.until < now)) this.remoteGates.delete(slot);
     const held = (slot: number, at: number) => this.gates.has(slot) || gateHeld(this.remoteGates.get(slot), at);
-    const r = planOn(this.oldClock, cur, (t) => this.getStage(t), this.bookedUntil, now, held, (k) => this.rendered.has(clockKey(k)), this.playFrom);
+    const r = planOn(this.oldClock, cur, (t) => this.getStage(t), this.bookedUntil, now, held, (k) => !!this.made(clockKey(k)), this.playFrom);
     this.bookedUntil = r.bookedUntil;
+    for (const seg of r.segments) seg.key = this.made(seg.key)!; // a chorus not made yet plays the verse
     for (const seg of r.segments) {
       if (stage.slots[seg.slot].mode === 'gate') this.playGate(seg);
       else this.play(this.rendered.get(seg.key)?.get(seg.sound), seg.slot, seg.at, seg.offset, seg.length);
@@ -217,7 +275,11 @@ export class Player {
     this.hitClock = c;
     const hits = [...planHits(c, stage, this.presses, now), ...remoteHits(this.oldClock, cur, stage, this.remote, now)];
     // A hit sounds in the style playing when it lands; none until that style's hits are made.
-    for (const h of hits) this.play(this.hits.get(clockAt(this.oldClock, cur, h.at + SLACK).style ?? 'dusk')?.get(`${h.sound}:${h.chord}`), h.slot, h.at);
+    for (const h of hits) {
+      const at = clockAt(this.oldClock, cur, h.at + SLACK);
+      const set = this.hits.get(hitKey(at)) ?? this.hits.get(hitKey({ ...at, part: 'verse' }));
+      this.play(set?.get(`${h.sound}:${h.chord}`), h.slot, h.at);
+    }
     const added: Booked[] = [...r.segments.map((s) => ({ ...s, kind: 'loop' as const })), ...hits.map((h) => ({ ...h, kind: 'hit' as const }))];
     if (added.length) this.recent = [...this.recent, ...added].slice(-KEEP);
   }
@@ -268,26 +330,36 @@ export class Player {
     return b;
   }
 
-  /** Makes a clock's loop sounds (its style at its tempo) and its style's hits once; keeps only
-   *  those of the clocks in use. */
+  /** Makes a clock's loop sounds (its style at its tempo, in its own part first, then the other
+   *  part) and their hits once; keeps only those of the clocks in use, in both parts. */
   private render(c: Clock): void {
+    const own: Part = c.part ?? 'verse';
+    this.renderPart(c, own);
+    if (this.rendered.has(clockKey(c))) this.renderPart(c, own === 'verse' ? 'chorus' : 'verse');
+  }
+
+  private renderPart(c: Clock, part: Part): void {
+    if (part === 'chorus' && this.chorusHeld) return;
     const style = c.style ?? 'dusk';
-    const inUse = () => [this.clock, this.oldClock].filter((x): x is Clock => !!x);
-    if (!this.hits.has(style) && !this.renderingHits.has(style)) {
-      this.renderingHits.add(style);
-      renderHits(style, this.ctx.sampleRate)
+    const at = { ...c, part };
+    const inUse = () => [this.clock, this.oldClock].filter((x): x is Clock => !!x).flatMap((x) => (['verse', 'chorus'] as Part[]).map((p) => ({ ...x, part: p })));
+    const hk = hitKey(at);
+    if (!this.hits.has(hk) && !this.renderingHits.has(hk)) {
+      this.renderingHits.add(hk);
+      renderHits(style, this.ctx.sampleRate, part)
         .then((b) => {
-          this.hits.set(style, b);
-          const styles = new Set(inUse().map((x) => x.style ?? 'dusk'));
-          for (const k of this.hits.keys()) if (!styles.has(k)) this.hits.delete(k);
+          this.hits.set(hk, b);
+          const keys = new Set(inUse().map(hitKey));
+          for (const k of this.hits.keys()) if (!keys.has(k)) this.hits.delete(k);
         })
         .catch(() => {}) // tried again on the next tick
-        .finally(() => this.renderingHits.delete(style));
+        .finally(() => this.renderingHits.delete(hk));
     }
-    const key = clockKey(c);
+    const key = clockKey(at);
     if (this.rendered.has(key) || this.rendering.has(key)) return;
     this.rendering.add(key);
-    renderAll(style, c.bpm, this.ctx.sampleRate)
+    const other = this.rendered.get(clockKey({ ...c, part: part === 'verse' ? 'chorus' : 'verse' }));
+    renderAll(style, c.bpm, this.ctx.sampleRate, part, other)
       .then((b) => {
         this.rendered.set(key, b);
         const keys = new Set(inUse().map(clockKey));
@@ -297,3 +369,6 @@ export class Player {
       .finally(() => this.rendering.delete(key));
   }
 }
+
+/** Hit sounds differ by style and part. */
+const hitKey = (c: Clock): string => `${c.style ?? 'dusk'}${c.part === 'chorus' ? '#chorus' : ''}`;

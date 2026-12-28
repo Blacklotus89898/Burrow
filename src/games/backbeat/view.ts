@@ -1,6 +1,6 @@
 import type { OpenView } from '../view.ts';
 import { Player } from './audio.ts';
-import { barAt, barLength, barStart, BEATS, type Clock, LOOP_BARS, nextBar, TEMPO } from './beat.ts';
+import { barAt, barLength, barStart, BEATS, type Clock, LOOP_BARS, type Part, nextBar, TEMPO } from './beat.ts';
 import { type Claims, slotOf } from './online.ts';
 import { listenStage } from './plan.ts';
 import type { BackbeatMsg, RoundMsg } from './room.ts';
@@ -96,6 +96,7 @@ export const openBackbeat: OpenView = (root, me) => {
   let roomClock: Clock | null = null;
   let roomOld: Clock | null = null;
   let playFrom = -Infinity; // server time from which stage.playing holds
+  let roomDrop: number | null = null; // server time of a dropped bar's start
   let samples: Sample[] = [];
   let off = 0;
   // A compare round: while building, the controls act on this player's private stage; the band waits.
@@ -158,6 +159,7 @@ export const openBackbeat: OpenView = (root, me) => {
     if (!player || !ctx || !roomClock || !samples.length) return;
     const a = (c: Clock): Clock => ({ ...c, start: toAudio(c.start) });
     player.follow(roomOld && a(roomOld), a(roomClock), toAudio(playFrom));
+    player.drop(roomDrop === null ? null : toAudio(roomDrop));
   }
   const down = new Set<number>(); // characters this page holds down
   /** A press on a Hit or Gate character: played here in solo, sent to the room online. */
@@ -643,9 +645,14 @@ export const openBackbeat: OpenView = (root, me) => {
       offset: () => off,
       clock: () => player?.now() ?? null,
       styles: () => STYLE_IDS,
+      drops: () => player?.drops() ?? [],
+      chorusReady: () => player?.chorusReady() ?? false,
+      holdChorus: (on: boolean) => player?.holdChorus(on),
+      /** Sends a message to the room as this page. */
+      move: (m: unknown) => send?.(m as never),
       /** The loudest sample of each loop of a style at its own tempo, for the level tests. */
-      peaks: async (id: StyleId) => {
-        const loops = await renderAll(id, styleOf(id).tempo, 44100);
+      peaks: async (id: StyleId, part: Part = 'verse') => {
+        const loops = await renderAll(id, styleOf(id).tempo, 44100, part);
         const out: Record<string, number> = {};
         for (const [sound, b] of loops) {
           let peak = 0;
@@ -715,6 +722,7 @@ export const openBackbeat: OpenView = (root, me) => {
       roomClock = m.clock;
       roomOld = m.oldClock;
       playFrom = m.playFrom;
+      roomDrop = m.drop;
       for (const slot of [...down]) if (!mine(slot)) down.delete(slot);
       if (online && m.by && m.did && m.by !== me) say(SAY[m.did](m.by));
       follow();
