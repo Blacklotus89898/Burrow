@@ -156,8 +156,8 @@ export class BackbeatRoom implements Room {
       for (const s of started.stages.values()) s.style = this.o.stage.style; // the round plays in the band's style
       for (const n of [...this.held.keys()]) this.release(n); // nothing of the band stays held
       this.round = started;
-      if (this.o.drop !== null) {
-        this.o.drop = null; // a private mix is not dropped
+      if (this.o.drop !== null && this.o.drop > this.now()) {
+        this.o.drop = null; // a private mix is not dropped; one already playing ends on its bar
         this.tellAll();
       }
       this.tellRound();
@@ -275,7 +275,7 @@ export class BackbeatRoom implements Room {
     const switched = style !== (playing.style ?? 'dusk');
     this.o.oldClock = playing;
     this.o.clock = retime(playing, bpm, now, switched ? STYLE_MARGIN : undefined, style, this.o.clock.part);
-    this.o.drop = null; // it may no longer fall on a bar line
+    if (this.o.drop !== null && this.o.drop > now) this.o.drop = null; // a waiting one may no longer fall on a bar line; one playing ends on its own
     if (switched || shown) for (const n of [...this.held.keys()]) this.release(n);
   }
 

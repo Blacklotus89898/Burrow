@@ -567,3 +567,23 @@ describe('live moves', () => {
     expect(last('A').drop).toBeNull();
   });
 });
+
+describe('a playing drop', () => {
+  test('a tempo or style change while the drop plays keeps it to its bar end', () => {
+    const { time, room, last } = setup();
+    room.input('A', { t: 'drop' }); // 102.4 to 104.8
+    time.now = 103;
+    room.input('A', { t: 'tempo', bpm: 120 });
+    expect(last('A').drop).toBe(102.4);
+    room.input('A', { t: 'style', style: 'chip' });
+    expect(last('A').drop).toBe(102.4);
+  });
+
+  test('a round started while the drop plays keeps it to its bar end', () => {
+    const { time, room, last } = setup();
+    room.input('A', { t: 'drop' });
+    time.now = 103;
+    room.input('A', { t: 'round', minutes: 2 });
+    expect(last('A').drop).toBe(102.4);
+  });
+});

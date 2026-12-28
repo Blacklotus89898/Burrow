@@ -258,6 +258,12 @@ test('a drop from one friend dips both pages on the same bar', async ({ browser 
   await ana.locator('.bb-drop').click();
   await expect(bo.locator('.bb-say')).toContainText('Ana dropped it.');
   expect(Math.abs((await dropAt(ana)) - (await dropAt(bo)))).toBeLessThan(0.02);
+  // later messages (clock pings, a new character) do not move the booked dip
+  const first = ((await bb(bo, 'drops')) as { at: number }[])[0].at;
+  await ana.keyboard.press('3');
+  await ana.locator('[data-sound="v1"]').click();
+  await expect.poll(async () => (await bb(bo, 'stage')).slots[2].sound).toBe('v1');
+  expect(((await bb(bo, 'drops')) as { at: number }[])[0]?.at).toBe(first);
 });
 
 test('a page that joins during the chorus plays the chorus', async ({ browser }) => {
@@ -270,6 +276,10 @@ test('a page that joins during the chorus plays the chorus', async ({ browser })
   await inBackbeat(bo, 'Bob');
   expect(Math.abs((await startOf(bo, 'chorus')) - from)).toBeLessThan(0.02);
   await expect(bo.locator('.bb-switch')).toHaveText('Verse');
+  // the joiner made the chorus's own sounds, not the verse's under its name
+  const peaks = (await bo.evaluate(() => (window as any).backbeat.peaks('dusk', 'chorus'))) as Record<string, number>;
+  const made = (await bb(bo, 'madePeaks', 'dusk@100#chorus')) as Record<string, number>;
+  expect(made.v1).toBeCloseTo(peaks.v1, 3);
 });
 
 test('a page that joins while a drop waits gets it', async ({ browser }) => {

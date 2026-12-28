@@ -124,7 +124,8 @@ export class Player {
   /** A Drop: from `at` (audio seconds, a bar line) for one bar, every character that does not hold
    *  a Beat is silent. null: none. A changed drop undoes the dips booked for the last one. */
   drop(at: number | null): void {
-    if (at === this.dropAt) return;
+    // The page's map from room time to audio time moves a little with each clock ping: the same drop.
+    if (at === this.dropAt || (at !== null && this.dropAt !== null && Math.abs(at - this.dropAt) < 0.01)) return;
     this.dropAt = at;
     const now = this.ctx.currentTime;
     for (const c of this.chains) {
@@ -157,6 +158,19 @@ export class Player {
   chorusReady(): boolean {
     if (!this.clock) return false;
     return (['verse', 'chorus'] as Part[]).every((part) => this.rendered.has(clockKey({ ...this.clock!, part })));
+  }
+
+  /** The loudest sample of each loop made for a clock key, for tests. */
+  madePeaks(key: string): Record<string, number> | null {
+    const made = this.rendered.get(key);
+    if (!made) return null;
+    const out: Record<string, number> = {};
+    for (const [sound, b] of made) {
+      let peak = 0;
+      for (let ch = 0; ch < b.numberOfChannels; ch++) for (const v of b.getChannelData(ch)) peak = Math.max(peak, Math.abs(v));
+      out[sound] = peak;
+    }
+    return out;
   }
 
   /** Tests: while on, chorus sounds are not made, so a page plays the verse in their place. */

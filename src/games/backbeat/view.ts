@@ -338,7 +338,7 @@ export const openBackbeat: OpenView = (root, me) => {
       const roomNow = performance.now() / 1000 + off;
       const first = (roomOld && roomClock && roomNow < roomClock.start ? roomOld : roomClock) ?? { start: 0, bpm: stage.bpm, style: stage.style };
       const style = first.style ?? 'dusk';
-      const [buffers, hits] = await Promise.all([renderAll(style, first.bpm, c.sampleRate), renderHits(style, c.sampleRate)]);
+      const [buffers, hits] = await Promise.all([renderAll(style, first.bpm, c.sampleRate, first.part ?? 'verse'), renderHits(style, c.sampleRate, first.part ?? 'verse')]);
       if (ended.signal.aborted) return;
       player = new Player(c, buffers, hits, first);
       player.run(playStage);
@@ -671,6 +671,8 @@ export const openBackbeat: OpenView = (root, me) => {
       styles: () => STYLE_IDS,
       drops: () => player?.drops() ?? [],
       chorusReady: () => player?.chorusReady() ?? false,
+      /** The loudest sample of each loop this page made for a clock key, for the tests. */
+      madePeaks: (key: string) => player?.madePeaks(key) ?? null,
       holdChorus: (on: boolean) => player?.holdChorus(on),
       /** Sends a message to the room as this page. */
       move: (m: unknown) => send?.(m as never),
