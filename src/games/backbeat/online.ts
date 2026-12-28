@@ -1,4 +1,4 @@
-import { barStart, beatStart, type Clock, clockAt, nextBar, nextBeat, TEMPO } from './beat.ts';
+import { barStart, beatStart, type Clock, clockAt, nextBar, nextBeat, type Part, TEMPO } from './beat.ts';
 import { decode, type Stage, newStage, SLOTS } from './stage.ts';
 
 /** Hits, Gates and play changes land at least this far ahead of server time (seconds). */
@@ -11,15 +11,16 @@ export const STYLE_MARGIN = 2;
 /** Who holds each character; null = free. */
 export type Claims = (string | null)[];
 /** The shared stage: what everyone plays, on one clock in server seconds. */
-/** playFrom: server time from which stage.playing holds (before it, the opposite). */
-export type Online = { stage: Stage; clock: Clock; claims: Claims; oldClock: Clock | null; playFrom: number };
+/** playFrom: server time from which stage.playing holds (before it, the opposite).
+ *  drop: server time of the start of a dropped bar (waiting or playing), or null. */
+export type Online = { stage: Stage; clock: Clock; claims: Claims; oldClock: Clock | null; playFrom: number; drop: number | null };
 
 export function newOnline(now: number): Online {
-  return { stage: newStage(), clock: { start: now, bpm: TEMPO.start }, claims: Array(SLOTS).fill(null), oldClock: null, playFrom: now };
+  return { stage: newStage(), clock: { start: now, bpm: TEMPO.start }, claims: Array(SLOTS).fill(null), oldClock: null, playFrom: now, drop: null };
 }
 
 const SLOT_MSGS = new Set(['put', 'toggle', 'mute', 'solo', 'mode', 'move']);
-const OPEN_MSGS = new Set(['tempo', 'playing', 'load', 'style']);
+const OPEN_MSGS = new Set(['tempo', 'playing', 'load', 'style', 'switch', 'drop']);
 
 /** The character a message is about, or null for one about the whole stage. */
 export function slotOf(m: unknown): number | null {
@@ -73,9 +74,15 @@ export function pressAt(old: Clock | null, cur: Clock, now: number): number {
   return beatStart(c, nextBeat(c, now + MARGIN));
 }
 
-/** The clock for a new tempo or style: it starts on a bar line of the old one, margin ahead. */
-export function retime(c: Clock, bpm: number, now: number, margin = TEMPO_MARGIN, style = c.style): Clock {
-  return { start: barStart(c, nextBar(c, now + margin)), bpm, ...(style && { style }) };
+/** The clock for a new tempo, style or part: it starts on a bar line of the old one, margin ahead. */
+export function retime(c: Clock, bpm: number, now: number, margin = TEMPO_MARGIN, style = c.style, part: Part | undefined = c.part): Clock {
+  return { start: barStart(c, nextBar(c, now + margin)), bpm, ...(style && { style }), ...(part === 'chorus' && { part }) };
+}
+
+/** A drop lands on the first bar line at least TEMPO_MARGIN ahead, on the clock playing then. */
+export function dropAt(old: Clock | null, cur: Clock, now: number): number {
+  const c = clockAt(old, cur, now + TEMPO_MARGIN);
+  return barStart(c, nextBar(c, now + TEMPO_MARGIN));
 }
 
 /** Start or stop lands on the first bar line at least MARGIN ahead, on the tempo playing then. */

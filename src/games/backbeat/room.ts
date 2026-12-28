@@ -1,11 +1,11 @@
 import type { Room, Send } from '../../shared/room.ts';
-import { type Clock, clockAt } from './beat.ts';
-import { claimOnTouch, type Claims, letGo, loadShared, mayChange, newOnline, type Online, playAt, pressAt, retime, slotOf, STYLE_MARGIN } from './online.ts';
+import { barLength, type Clock, clockAt, type Part } from './beat.ts';
+import { claimOnTouch, type Claims, dropAt, letGo, loadShared, mayChange, newOnline, type Online, playAt, pressAt, retime, slotOf, STYLE_MARGIN, TEMPO_MARGIN } from './online.ts';
 import { cancel, LENGTHS, type Phase, type Round, results, startRound, stepRound, vote } from './round.ts';
 import { apply, decode, encode, SLOTS, type Stage } from './stage.ts';
 import { type StyleId, styleOf } from './styles/index.ts';
 
-type Did = 'tempo' | 'playing' | 'load' | 'style';
+type Did = 'tempo' | 'playing' | 'load' | 'style' | 'switch' | 'drop';
 
 /** A compare round as one player sees it. mine: their private stage (builders, while building).
  *  mixes: save codes in play order, from Listen on. own: which of them is theirs (-1: none). */
@@ -26,7 +26,7 @@ export type RoundMsg =
 
 /** Server to page. stage: to everyone after a change (by and did name who changed the whole stage). */
 export type BackbeatMsg =
-  | { t: 'stage'; stage: Stage; clock: Clock; oldClock: Clock | null; claims: Claims; playFrom: number; by?: string; did?: Did }
+  | { t: 'stage'; stage: Stage; clock: Clock; oldClock: Clock | null; claims: Claims; playFrom: number; drop: number | null; by?: string; did?: Did }
   | { t: 'pong'; c: number; s: number }
   | { t: 'press'; slot: number; down: boolean; at: number }
   | { t: 'tick' }
@@ -94,6 +94,8 @@ export class BackbeatRoom implements Room {
     if (msg.t === 'round' || msg.t === 'cancel' || msg.t === 'vote' || msg.t === 'band') return this.roundInput(name, msg);
     if (this.round) return this.inRound(name, msg);
     if (msg.t === 'press') return this.press(name, msg);
+    if (msg.t === 'switch') return this.switchTo(name, msg.to);
+    if (msg.t === 'drop') return this.dropIt(name);
     // A stage message: refused only when broken. One that is not allowed (a character somebody
     // else holds) changes nothing and the sender gets the stage back: a lost race must not cut them off.
     const trial = structuredClone(this.o.stage);
@@ -120,6 +122,8 @@ export class BackbeatRoom implements Room {
 
   step(): void {
     const now = this.now();
+    const d = this.o.drop;
+    if (d !== null && now >= d + barLength(clockAt(this.o.oldClock, this.o.clock, d).bpm)) this.o.drop = null;
     if (now - this.ticked >= 1) {
       this.ticked = now;
       for (const send of this.sends.values()) send({ t: 'tick' }); // the page counts 5 s of silence as a lost connection
@@ -152,6 +156,10 @@ export class BackbeatRoom implements Room {
       for (const s of started.stages.values()) s.style = this.o.stage.style; // the round plays in the band's style
       for (const n of [...this.held.keys()]) this.release(n); // nothing of the band stays held
       this.round = started;
+      if (this.o.drop !== null) {
+        this.o.drop = null; // a private mix is not dropped
+        this.tellAll();
+      }
       this.tellRound();
       return true;
     }
@@ -179,6 +187,7 @@ export class BackbeatRoom implements Room {
       return true;
     }
     if (msg.t === 'letgo') return isSlot(msg.slot);
+    if (msg.t === 'switch' || msg.t === 'drop') return true; // the band's moves wait for the round's end
     const trial = structuredClone(mine ?? this.o.stage);
     if (!apply(trial, msg)) return false;
     if (mine && msg.t !== 'tempo' && msg.t !== 'playing' && msg.t !== 'load' && msg.t !== 'style') apply(mine, msg);
@@ -265,12 +274,42 @@ export class BackbeatRoom implements Room {
     const playing = clockAt(this.o.oldClock, this.o.clock, now);
     const switched = style !== (playing.style ?? 'dusk');
     this.o.oldClock = playing;
-    this.o.clock = retime(playing, bpm, now, switched ? STYLE_MARGIN : undefined, style);
+    this.o.clock = retime(playing, bpm, now, switched ? STYLE_MARGIN : undefined, style, this.o.clock.part);
+    this.o.drop = null; // it may no longer fall on a bar line
     if (switched || shown) for (const n of [...this.held.keys()]) this.release(n);
   }
 
+  /** The band moves to a part on a bar: the drop's end if one waits, else 1 s ahead. The latest
+   *  clock (waiting or playing) says the part it is going to; a press for that part does nothing. */
+  private switchTo(name: string, to: unknown): boolean {
+    if (to !== 'verse' && to !== 'chorus') return false;
+    const part = to as Part;
+    const cur = this.o.clock;
+    if ((cur.part ?? 'verse') === part) return true;
+    const now = this.now();
+    const chorus = part === 'chorus' ? { part } : {};
+    const { part: _, ...rest } = cur;
+    if (cur.start > now) this.o.clock = { ...rest, ...chorus }; // a waiting clock keeps its bar
+    else {
+      const d = this.o.drop;
+      const end = d === null ? null : d + barLength(clockAt(this.o.oldClock, cur, d).bpm);
+      this.o.oldClock = cur;
+      this.o.clock = end !== null && end >= now + TEMPO_MARGIN ? { ...rest, start: end, ...chorus } : retime(cur, cur.bpm, now, TEMPO_MARGIN, cur.style, part);
+    }
+    this.tellAll({ by: name, did: 'switch' });
+    return true;
+  }
+
+  /** Everything but the Beats out for one bar, on the next bar 1 s ahead; one at a time. */
+  private dropIt(name: string): boolean {
+    if (this.o.drop !== null) return true;
+    this.o.drop = dropAt(this.o.oldClock, this.o.clock, this.now());
+    this.tellAll({ by: name, did: 'drop' });
+    return true;
+  }
+
   private stageMsg(extra?: { by: string; did: Did }): BackbeatMsg {
-    return { t: 'stage', stage: this.o.stage, clock: this.o.clock, oldClock: this.o.oldClock, claims: this.o.claims, playFrom: this.o.playFrom, ...extra };
+    return { t: 'stage', stage: this.o.stage, clock: this.o.clock, oldClock: this.o.oldClock, claims: this.o.claims, playFrom: this.o.playFrom, drop: this.o.drop, ...extra };
   }
 
   private tellAll(extra?: { by: string; did: Did }): void {

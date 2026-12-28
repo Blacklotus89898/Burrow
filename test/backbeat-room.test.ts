@@ -454,3 +454,116 @@ describe('styles', () => {
     expect(last('B').clock).toEqual({ start: 100, bpm: 100 });
   });
 });
+
+describe('live moves', () => {
+  const onBar = (t: number, start: number, bar: number) => {
+    const n = (t - start) / bar;
+    expect(n).toBeCloseTo(Math.round(n), 9);
+  };
+
+  test('a switch to the chorus starts a chorus clock on a bar 1 s ahead, same style and tempo, and tells everyone who did it', () => {
+    const { time, room, last } = setup();
+    time.now = 101.7;
+    expect(room.input('A', { t: 'switch', to: 'chorus' })).toBe(true);
+    for (const n of ['A', 'B'] as const) {
+      const s = last(n);
+      expect(s).toMatchObject({ by: 'A', did: 'switch' });
+      expect(s.clock).toMatchObject({ bpm: 100, part: 'chorus' });
+      expect(s.oldClock).toEqual({ start: 100, bpm: 100 });
+      expect(s.clock.start).toBeGreaterThanOrEqual(101.7 + TEMPO_MARGIN);
+      expect(s.clock.start - 2.4).toBeLessThan(101.7 + TEMPO_MARGIN);
+      onBar(s.clock.start, 100, 2.4);
+    }
+  });
+
+  test('a switch to the part already waiting or playing changes nothing', () => {
+    const { room, got, last } = setup();
+    const before = got.A.length;
+    expect(room.input('A', { t: 'switch', to: 'verse' })).toBe(true);
+    expect(got.A.length).toBe(before);
+    room.input('A', { t: 'switch', to: 'chorus' });
+    const clock = last('A').clock;
+    const n = got.A.length;
+    expect(room.input('B', { t: 'switch', to: 'chorus' })).toBe(true);
+    expect(got.A.length).toBe(n);
+    expect(last('A').clock).toEqual(clock);
+  });
+
+  test('a switch does not let go of held characters', () => {
+    const { room, got } = setup();
+    room.input('A', { t: 'press', slot: 3, down: true });
+    room.input('B', { t: 'switch', to: 'chorus' });
+    expect(pressesOf(got.B, 3).at(-1)).toMatchObject({ down: true });
+  });
+
+  test('a tempo or style change keeps the chorus', () => {
+    const { room, last } = setup();
+    room.input('A', { t: 'switch', to: 'chorus' });
+    room.input('A', { t: 'tempo', bpm: 120 });
+    expect(last('A').clock).toMatchObject({ bpm: 120, part: 'chorus' });
+    room.input('A', { t: 'style', style: 'funk' });
+    expect(last('A').clock).toMatchObject({ style: 'funk', bpm: 104, part: 'chorus' });
+  });
+
+  test('a switch with a bad part is refused', () => {
+    const { room } = setup();
+    expect(room.input('A', { t: 'switch', to: 'bridge' })).toBe(false);
+    expect(room.input('A', { t: 'switch' })).toBe(false);
+  });
+
+  test('a drop picks the first bar at least 1 s ahead; a second drop while one waits or plays does nothing', () => {
+    const { time, room, got, last } = setup();
+    time.now = 101.7;
+    expect(room.input('B', { t: 'drop' })).toBe(true);
+    for (const n of ['A', 'B'] as const) expect(last(n)).toMatchObject({ by: 'B', did: 'drop', drop: 104.8 });
+    const n = got.A.length;
+    expect(room.input('A', { t: 'drop' })).toBe(true);
+    time.now = 105;
+    expect(room.input('A', { t: 'drop' })).toBe(true); // playing now
+    expect(got.A.length).toBe(n);
+  });
+
+  test('a tempo or style change cancels a waiting drop', () => {
+    const { room, last } = setup();
+    room.input('A', { t: 'drop' });
+    room.input('A', { t: 'tempo', bpm: 120 });
+    expect(last('A').drop).toBeNull();
+    room.input('A', { t: 'drop' });
+    room.input('A', { t: 'style', style: 'chip' });
+    expect(last('A').drop).toBeNull();
+  });
+
+  test("a switch while a drop waits starts at the drop's end", () => {
+    const { time, room, last } = setup();
+    time.now = 101.7;
+    room.input('A', { t: 'drop' }); // 104.8
+    room.input('B', { t: 'switch', to: 'chorus' });
+    expect(last('A').clock).toMatchObject({ start: 104.8 + 2.4, part: 'chorus' });
+    expect(last('A').drop).toBe(104.8);
+  });
+
+  test('the drop is cleared once its bar is over', () => {
+    const { time, room, last } = setup();
+    room.input('A', { t: 'drop' }); // 102.4 to 104.8
+    time.now = 104.7;
+    room.step();
+    expect(room.input('A', { t: 'put', slot: 0, sound: 'b1' })).toBe(true);
+    expect(last('A').drop).toBe(102.4);
+    time.now = 104.9;
+    room.step();
+    room.input('A', { t: 'put', slot: 1, sound: 'b2' });
+    expect(last('A').drop).toBeNull();
+  });
+
+  test('in a round, drop and switch are ignored and the connection stays; starting a round cancels a waiting drop', () => {
+    const { room, last } = setup();
+    room.input('A', { t: 'drop' });
+    room.input('A', { t: 'round', minutes: 2 });
+    expect(last('A').drop).toBeNull();
+    const clock = last('A').clock;
+    expect(room.input('B', { t: 'switch', to: 'chorus' })).toBe(true);
+    expect(room.input('B', { t: 'drop' })).toBe(true);
+    expect(last('A').clock).toEqual(clock);
+    expect(last('A').drop).toBeNull();
+  });
+});
