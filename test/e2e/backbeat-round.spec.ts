@@ -35,6 +35,7 @@ test('a compare round: build alone, listen together, vote, results, back to the 
   await ana.locator('.bb-minutes').selectOption('2');
   await ana.getByRole('button', { name: 'Start a round' }).click();
   for (const p of [ana, bob]) await expect(p.locator('.bb-round-state')).toContainText('Building');
+  for (const p of [ana, bob]) for (const q of ['.bb-drop', '.bb-switch']) await expect(p.locator(q)).toBeDisabled();
   await expect(bob.getByRole('button', { name: 'Cancel' })).toBeHidden();
   await expect(ana.getByRole('button', { name: 'Cancel' })).toBeVisible();
 

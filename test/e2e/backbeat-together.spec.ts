@@ -199,3 +199,89 @@ test('a page that comes in between a switch and its bar plays the new style from
   for (const t of await loopsIn(bo, 'lofi@80')) expect(t).toBeGreaterThan(from - 0.02);
   for (const t of await loopsIn(bo, 'dusk@100')) expect(t).toBeLessThan(from - 0.02);
 });
+
+const startOf = async (p: Page, part: string) => {
+  await expect.poll(async () => (await bb(p, 'clock'))?.part ?? 'verse', { timeout: 8000 }).toBe(part);
+  return bb(p, 'roomTime', ((await bb(p, 'clock')) as { start: number }).start) as Promise<number>;
+};
+const dropAt = async (p: Page) => {
+  await expect.poll(async () => ((await bb(p, 'drops')) as unknown[]).length, { timeout: 8000 }).toBe(1);
+  return bb(p, 'roomTime', ((await bb(p, 'drops')) as { at: number }[])[0].at) as Promise<number>;
+};
+async function band(p: Page) {
+  await p.keyboard.press('1');
+  await p.locator('[data-sound="b1"]').click();
+  await p.keyboard.press('2');
+  await p.locator('[data-sound="c1"]').click();
+}
+
+test('a switch from one friend lands on the same bar for both, with a line', async ({ browser }) => {
+  const ana = await visit(browser);
+  const bo = await visit(browser);
+  await far(bo);
+  await inBackbeat(ana, 'Ana');
+  await inBackbeat(bo, 'Bob');
+  await band(ana);
+  await expect(ana.locator('.bb-switch')).toBeEnabled({ timeout: 10000 });
+  await ana.locator('.bb-switch').click();
+  await expect(bo.locator('.bb-say')).toContainText('Ana switched to the chorus.');
+  await expect(bo.locator('.bb-switch')).toHaveText('Verse');
+  expect(Math.abs((await startOf(ana, 'chorus')) - (await startOf(bo, 'chorus')))).toBeLessThan(0.02);
+  await expect(bo.locator('.bb-switch')).toBeEnabled({ timeout: 10000 });
+  await bo.locator('.bb-switch').click();
+  await expect(ana.locator('.bb-say')).toContainText('Bob went back to the verse.');
+});
+
+test('two friends pressing Chorus together make one switch', async ({ browser }) => {
+  const ana = await visit(browser);
+  const bo = await visit(browser);
+  await inBackbeat(ana, 'Ana');
+  await inBackbeat(bo, 'Bob');
+  for (const p of [ana, bo]) await expect(p.locator('.bb-switch')).toBeEnabled({ timeout: 10000 });
+  await Promise.all([ana.keyboard.press('c'), bo.keyboard.press('c')]);
+  const a = await startOf(ana, 'chorus');
+  const b = await startOf(bo, 'chorus');
+  expect(Math.abs(a - b)).toBeLessThan(0.02);
+  await ana.waitForTimeout(500);
+  expect((await bb(ana, 'clock'))?.part).toBe('chorus');
+  await expect(ana.locator('.bb-switch')).toHaveText('Verse');
+});
+
+test('a drop from one friend dips both pages on the same bar', async ({ browser }) => {
+  const ana = await visit(browser);
+  const bo = await visit(browser);
+  await far(bo);
+  await inBackbeat(ana, 'Ana');
+  await inBackbeat(bo, 'Bob');
+  await band(ana);
+  await expect.poll(async () => (await bb(bo, 'stage')).slots[1].sound).toBe('c1');
+  await ana.locator('.bb-drop').click();
+  await expect(bo.locator('.bb-say')).toContainText('Ana dropped it.');
+  expect(Math.abs((await dropAt(ana)) - (await dropAt(bo)))).toBeLessThan(0.02);
+});
+
+test('a page that joins during the chorus plays the chorus', async ({ browser }) => {
+  const ana = await visit(browser);
+  const bo = await visit(browser);
+  await inBackbeat(ana, 'Ana');
+  await expect(ana.locator('.bb-switch')).toBeEnabled({ timeout: 10000 });
+  await ana.keyboard.press('c');
+  const from = await startOf(ana, 'chorus');
+  await inBackbeat(bo, 'Bob');
+  expect(Math.abs((await startOf(bo, 'chorus')) - from)).toBeLessThan(0.02);
+  await expect(bo.locator('.bb-switch')).toHaveText('Verse');
+});
+
+test('a page that joins while a drop waits gets it', async ({ browser }) => {
+  const ana = await visit(browser);
+  const bo = await visit(browser);
+  await inBackbeat(ana, 'Ana');
+  await band(ana);
+  await join_(bo, 'Bob');
+  await ana.keyboard.press('d');
+  const at = await dropAt(ana);
+  await bo.getByRole('button', { name: 'Play Backbeat' }).click();
+  await bo.locator('.bb-start').click();
+  await expect(bo.locator('.bb-start')).toBeHidden({ timeout: 8000 });
+  expect(Math.abs((await dropAt(bo)) - at)).toBeLessThan(0.02);
+});

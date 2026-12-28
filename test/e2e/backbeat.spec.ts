@@ -395,3 +395,21 @@ test('a chorus that is not made yet plays the verse', async ({ page }) => {
   await expect.poll(() => bbe(page, 'chorusReady'), { timeout: 10000 }).toBe(true);
   await expect.poll(async () => (await c1()).some((x) => x.key === 'dusk@100#chorus'), { timeout: 10000 }).toBe(true);
 });
+
+test('Drop and Switch buttons and keys', async ({ page }) => {
+  await expect(page.locator('.bb-switch')).toBeDisabled(); // nothing made yet
+  await started(page);
+  await place(page, 0, 'b1');
+  await place(page, 1, 'c1');
+  await expect(page.locator('.bb-switch')).toBeEnabled({ timeout: 10000 });
+  await expect(page.locator('.bb-switch')).toHaveText('Chorus');
+  await page.keyboard.press('c');
+  await expect(page.locator('.bb-switch')).toHaveText('Verse');
+  await expect.poll(async () => (await bbe(page, 'clock'))?.part, { timeout: 6000 }).toBe('chorus');
+  await page.keyboard.press('c');
+  await expect(page.locator('.bb-switch')).toHaveText('Chorus');
+  await expect.poll(async () => (await bbe(page, 'clock'))?.part ?? 'verse', { timeout: 6000 }).toBe('verse');
+  await page.keyboard.press('d');
+  await expect.poll(async () => ((await bbe(page, 'drops')) as unknown[]).length).toBe(1);
+  await expect(page.locator('.bb-keys')).toContainText('drop');
+});

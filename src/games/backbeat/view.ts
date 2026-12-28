@@ -46,6 +46,8 @@ const PAGE = `
       <div class="bb-buttons">
         <button type="button" class="bb-load">Load</button>
         <button type="button" class="bb-surprise" title="A random band on the free characters and your own">Surprise</button>
+        <button type="button" class="bb-drop" title="Everything but the Beats drops out for one bar, for everyone (D)">Drop</button>
+        <button type="button" class="bb-switch" disabled title="The whole band moves to the other part on the next bar, for everyone (C)">Chorus</button>
       </div>
       <button type="button" class="bb-letgo" hidden title="Free this character for somebody else">Let go</button>
       <button type="button" class="bb-visuals" hidden title="Bashboard in a second window, moving with the jam">Visuals</button>
@@ -62,7 +64,7 @@ const PAGE = `
         <button type="button" class="bb-band" hidden>Back to the band</button>
       </div>
       <p class="bb-say" role="status"></p>
-      <p class="bb-keys"><b>1-8</b> pick &nbsp; <b>Q-I</b> play &nbsp; <b>Tab</b> mode &nbsp; <b>M</b> mute &nbsp; <b>S</b> solo &nbsp; <b>Space</b> stop/start</p>
+      <p class="bb-keys"><b>1-8</b> pick &nbsp; <b>Q-I</b> play &nbsp; <b>Tab</b> mode &nbsp; <b>M</b> mute &nbsp; <b>S</b> solo &nbsp; <b>Space</b> stop/start &nbsp; <b>D</b> drop &nbsp; <b>C</b> chorus/verse</p>
     </div>
     <div class="bb-tray"></div>
     <div class="bb-start">Click or press a key to start</div>
@@ -153,6 +155,17 @@ export const openBackbeat: OpenView = (root, me) => {
     if (slot !== null && !mine(slot)) return say(`That one is ${claims[slot]}'s.`);
     send?.(m);
   };
+  /** The part the band plays or is going to: a Switch goes to the other one. */
+  const part = (): Part => roomClock?.part ?? 'verse';
+  /** Drop and Switch move the whole band; in a round they wait for its end. */
+  const move = (m: { t: 'drop' } | { t: 'switch'; to: Part }) => {
+    if (round) return;
+    send?.(m);
+  };
+  const switchPart = () => {
+    if (!player?.chorusReady()) return; // the other part is still being made
+    move({ t: 'switch', to: part() === 'verse' ? 'chorus' : 'verse' });
+  };
   /** The room's clocks on this page's audio clock. */
   const toAudio = (t: number) => audioTime(t, off, performance.now() / 1000, ctx!.currentTime);
   function follow(): void {
@@ -212,8 +225,15 @@ export const openBackbeat: OpenView = (root, me) => {
     root.style.setProperty('--beat', `${barLength(stage.bpm) / BEATS}s`);
   }
 
+  function showMoves(): void {
+    const sw = $<HTMLButtonElement>('.bb-switch');
+    sw.disabled = !!round || !player?.chorusReady();
+    sw.textContent = part() === 'verse' ? 'Chorus' : 'Verse';
+  }
+
   function showBar(): void {
     frame = requestAnimationFrame(showBar);
+    showMoves();
     const c = player?.now();
     if (!c || !ctx) return;
     const pos = (ctx.currentTime - c.start) / barLength(c.bpm);
@@ -269,7 +289,7 @@ export const openBackbeat: OpenView = (root, me) => {
     $('.bb-cancel').hidden = !(round?.phase === 'build' && round.starter === me);
     $('.bb-band').hidden = round?.phase !== 'results';
     $('.backbeat').dataset.round = round?.phase ?? '';
-    for (const q of ['.bb-style', '.bb-tempo', '.bb-load', '.bb-surprise', '[data-act="playing"]']) $<HTMLInputElement>(q).disabled = !!round;
+    for (const q of ['.bb-style', '.bb-tempo', '.bb-load', '.bb-surprise', '.bb-drop', '[data-act="playing"]']) $<HTMLInputElement>(q).disabled = !!round;
   }
 
   /** Builds the vote buttons and the results, once per round message (never during a click). */
@@ -471,6 +491,8 @@ export const openBackbeat: OpenView = (root, me) => {
   $('.bb-style').addEventListener('change', () => act({ t: 'style', style: $<HTMLSelectElement>('.bb-style').value as StyleId }), on);
   $('.bb-letgo').addEventListener('click', () => send?.({ t: 'letgo', slot: selected }), on);
   // Online the room keeps the tempo, fills only free characters and your own, and skips sounds a friend has.
+  $('.bb-drop').addEventListener('click', () => move({ t: 'drop' }), on);
+  $('.bb-switch').addEventListener('click', switchPart, on);
   $('.bb-surprise').addEventListener('click', () => act({ t: 'load', code: encode(surprise(stage)) }), on);
   $('.bb-go').addEventListener('click', () => send?.({ t: 'round', minutes: Number($<HTMLSelectElement>('.bb-minutes').value) }), on);
   $('.bb-cancel').addEventListener('click', () => send?.({ t: 'cancel' }), on);
@@ -519,6 +541,8 @@ export const openBackbeat: OpenView = (root, me) => {
       else if (k === 'm') act({ t: 'mute', slot: selected });
       else if (k === 's') act({ t: 'solo', slot: selected });
       else if (k === ' ') act({ t: 'playing', on: !stage.playing });
+      else if (k === 'd') move({ t: 'drop' });
+      else if (k === 'c') switchPart();
       else return;
       e.preventDefault();
       draw();
@@ -674,6 +698,8 @@ export const openBackbeat: OpenView = (root, me) => {
     playing: (by) => `${by} ${stage.playing ? 'started' : 'stopped'} the band.`,
     load: (by) => `${by} loaded a code.`,
     style: (by) => `${by} switched to ${styleOf(band.style).name}.`,
+    switch: (by) => (part() === 'chorus' ? `${by} switched to the chorus.` : `${by} went back to the verse.`),
+    drop: (by) => `${by} dropped it.`,
   };
 
   return {
