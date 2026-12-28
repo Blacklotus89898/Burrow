@@ -61,6 +61,7 @@ BURROW_PASSWORD=choose-one npm start     # http://localhost:8080
 | `BURROW_SEED` | random | only for a new world |
 | `BURROW_TRUSTED_PROXY` | none | address range of the gateway, such as `10.42.0.0/16` |
 | `BURROW_VISUALS_URL` | none | Bashboard's address, for Backbeat's Visuals button |
+| `BURROW_BACKBEAT_MINUTE` | 60 | seconds in a minute of a Backbeat compare round (tests only) |
 
 `/health` and `/metrics` need no login and show counts only, no names.
 `burrow_players` counts everybody on the server, `arcade_people{game="..."}` the people
@@ -75,6 +76,14 @@ play changes start on the next bar for everyone. A lost connection keeps its cha
 reload gets them back. Each page measures its distance to the server's clock (5 pings at the
 start, then one every 10 s) and plays a press at the time the server gave it, 0.2 s ahead, so
 friends far away hear the same beat. The stage lives in the server's memory: a restart empties it.
+
+**Compare round:** with 2 or more people in Backbeat, anyone can **Start a round** of 2, 3 or 5
+minutes. Everyone builds a mix alone on an empty stage at the band's tempo, and the band waits.
+Then every mix with a sound plays for 4 bars, in a shuffled order and without names, at the same
+time on every page. Then 30 s to vote (not for your own mix; it ends early when all have voted),
+then the results: names, votes, the winner (a tie: all win) and each mix's save code. **Back to
+the band**, or 20 s, brings the band back as it was. Whoever joins during a round watches and
+votes; a lost connection keeps its mix; only the starter can cancel, while building.
 
 ## What is saved
 
