@@ -291,10 +291,16 @@ Each line has a test in the task that owns it (Tasks 3, 3, 1, 4, 5).
     - That bonus is not a find. The count stays the same.
   - **Together:** `Load with too few free characters says so and changes nothing`. "Needs 3 free characters." The stage is unchanged.
   - **Round:** `album Load is disabled during a round`.
+  - **Solo:** `one sound short of an unfound combo: "Something's close…" and the Album button glows`.
+    - Put all but one of `dusk-1`'s sounds: `.bb-say` reads "Something's close…" and `.bb-album` has the class `warm`.
+    - Mute one of them: no `warm`.
+    - No text anywhere names the missing sound or the combo.
+  - **Together:** `a found combo does not hint`. After the find, three of its sounds give no `warm`.
 - [ ] **Step 2:** Run `npx playwright test -g "album|find|Load puts"`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
   - Load builds a stage from the current one: it puts the recipe on free and own empty characters, sets the style and its tempo if it differs, and sends it as a `load`.
   - The sting is a short rising arpeggio in the current style.
+  - Add `near(s: Stage, band: boolean, found: Set<ComboId>): boolean` to `combos.ts`, with a unit test: true when some unfound combo of the stage's style has all but exactly one of its sounds playing. `draw()` sets `warm` from it. The line shows only when `warm` turns on, not on every redraw.
   - The README **Secret combos** paragraph gains the album, Load and the Surprise rule.
 - [ ] **Step 4:** Run them again, then `npm run check && npm test && npm run e2e && npm run load`. Expected: PASS.
 - [ ] **Step 5:** Commit `feat(backbeat): the album on the page`.

@@ -92,6 +92,11 @@ The owner asked for more music and more fun, in the order Styles, then Live move
     - **Same style:** it keeps the tempo.
     - **Another style:** it switches style, and so takes that style's tempo, like the Style menu.
     - **Too few free characters:** Load does nothing and says "Needs N free characters." It never puts half a combo (my call).
+- **Getting warmer** (asked by the owner; the details are my call):
+  - **When:** the stage plays all but one sound of a combo nobody has found, in the current style. The page shows "Something's close…" and the Album button glows.
+  - **What stays secret:** it never says which sound is missing or which combo it is.
+  - **Found combos** don't hint.
+  - **How:** each page works it out from its own stage and the album, with no new messages. In a round's Build phase, it uses the builder's own stage.
 - **Solo page** (`?solo=1`): no server, so the album starts empty and isn't saved. Bonuses still play there.
 
 ### Combos (content)
