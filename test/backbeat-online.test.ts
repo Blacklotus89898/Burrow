@@ -106,3 +106,9 @@ test('retime keeps the playing style unless told another, and takes a margin', (
   expect(retime({ start: 0, bpm: 100 }, 90, 0.1)).not.toHaveProperty('style');
   expect(retime(old, 100, 0.5, STYLE_MARGIN).start).toBeCloseTo(4.8, 9); // after 2.5 s
 });
+
+test('retime keeps the part, and a verse clock has no part', () => {
+  expect(retime({ start: 100, bpm: 100, part: 'chorus' }, 120, 101)).toMatchObject({ bpm: 120, part: 'chorus' });
+  expect(retime({ start: 100, bpm: 100, part: 'chorus' }, 100, 101, 1, undefined, 'verse')).not.toHaveProperty('part');
+  expect(retime({ start: 100, bpm: 100 }, 100, 101, 1, undefined, 'chorus')).toMatchObject({ part: 'chorus' });
+});

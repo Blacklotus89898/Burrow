@@ -44,6 +44,12 @@ stands and what they hold, and sets the style's tempo. Together a switch is shar
 everyone hears it from the same bar, about 2 s later. Save codes remember the style; older codes
 load as Dusk. During a compare round the style stays as it was when the round started.
 
+**Live moves** shape the song while it plays. **Drop** (**D**) takes everything but the Beats out
+for one bar. **Chorus** (**C**) moves the whole band to the style's chorus: new chords, and new
+tunes for the Voices that sing a fixed melody; press it again (it then reads **Verse**) to go
+back. Together both are shared: everyone hears them on the same bar, about 1 s later, and sees who
+did it. A Switch pressed during a Drop lands when the Drop ends. Both wait during a compare round.
+
 **Visuals** (shown when `BURROW_VISUALS_URL` is set) opens Bashboard in a second window, and its
 poster moves with the jam: Backbeat sends it the beat, the tempo and how loud each role is, about
 30 times a second, to that address only. Bashboard must list the arcade's address in its

@@ -12,10 +12,12 @@ export function clockAt(prev: Clock | null, cur: Clock, now: number): Clock {
 export const TEMPO = { min: 70, max: 140, start: 100 } as const;
 
 /** When bar 0 starts, how fast it goes and which style plays (absent: Dusk). Seconds on whatever clock the caller uses. */
-export type Clock = { start: number; bpm: number; style?: StyleId };
+/** Which chords the band plays: the style's verse or its chorus. */
+export type Part = 'verse' | 'chorus';
+export type Clock = { start: number; bpm: number; style?: StyleId; part?: Part };
 
-/** What a clock needs rendered: its style at its tempo. */
-export const clockKey = (c: Clock): string => `${c.style ?? 'dusk'}@${c.bpm}`;
+/** What a clock needs rendered: its style at its tempo, in its part. */
+export const clockKey = (c: Clock): string => `${c.style ?? 'dusk'}@${c.bpm}${c.part === 'chorus' ? '#chorus' : ''}`;
 
 const EPSILON = 1e-9; // float error at a bar boundary must not round down
 

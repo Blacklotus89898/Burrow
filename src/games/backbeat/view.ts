@@ -1,6 +1,6 @@
 import type { OpenView } from '../view.ts';
 import { Player } from './audio.ts';
-import { barAt, barLength, barStart, BEATS, type Clock, LOOP_BARS, nextBar, TEMPO } from './beat.ts';
+import { barAt, barLength, barStart, BEATS, type Clock, LOOP_BARS, type Part, nextBar, TEMPO } from './beat.ts';
 import { type Claims, slotOf } from './online.ts';
 import { listenStage } from './plan.ts';
 import type { BackbeatMsg, RoundMsg } from './room.ts';
@@ -46,6 +46,8 @@ const PAGE = `
       <div class="bb-buttons">
         <button type="button" class="bb-load">Load</button>
         <button type="button" class="bb-surprise" title="A random band on the free characters and your own">Surprise</button>
+        <button type="button" class="bb-drop" title="Everything but the Beats drops out for one bar, for everyone (D)">Drop</button>
+        <button type="button" class="bb-switch" disabled title="The whole band moves to the other part on the next bar, for everyone (C)">Chorus</button>
       </div>
       <button type="button" class="bb-letgo" hidden title="Free this character for somebody else">Let go</button>
       <button type="button" class="bb-visuals" hidden title="Bashboard in a second window, moving with the jam">Visuals</button>
@@ -62,7 +64,7 @@ const PAGE = `
         <button type="button" class="bb-band" hidden>Back to the band</button>
       </div>
       <p class="bb-say" role="status"></p>
-      <p class="bb-keys"><b>1-8</b> pick &nbsp; <b>Q-I</b> play &nbsp; <b>Tab</b> mode &nbsp; <b>M</b> mute &nbsp; <b>S</b> solo &nbsp; <b>Space</b> stop/start</p>
+      <p class="bb-keys"><b>1-8</b> pick &nbsp; <b>Q-I</b> play &nbsp; <b>Tab</b> mode &nbsp; <b>M</b> mute &nbsp; <b>S</b> solo &nbsp; <b>Space</b> stop/start &nbsp; <b>D</b> drop &nbsp; <b>C</b> chorus/verse</p>
     </div>
     <div class="bb-tray"></div>
     <div class="bb-start">Click or press a key to start</div>
@@ -96,6 +98,7 @@ export const openBackbeat: OpenView = (root, me) => {
   let roomClock: Clock | null = null;
   let roomOld: Clock | null = null;
   let playFrom = -Infinity; // server time from which stage.playing holds
+  let roomDrop: number | null = null; // server time of a dropped bar's start
   let samples: Sample[] = [];
   let off = 0;
   // A compare round: while building, the controls act on this player's private stage; the band waits.
@@ -152,12 +155,24 @@ export const openBackbeat: OpenView = (root, me) => {
     if (slot !== null && !mine(slot)) return say(`That one is ${claims[slot]}'s.`);
     send?.(m);
   };
+  /** The part the band plays or is going to: a Switch goes to the other one. */
+  const part = (): Part => roomClock?.part ?? 'verse';
+  /** Drop and Switch move the whole band; in a round they wait for its end. */
+  const move = (m: { t: 'drop' } | { t: 'switch'; to: Part }) => {
+    if (round) return;
+    send?.(m);
+  };
+  const switchPart = () => {
+    if (!player?.chorusReady()) return; // the other part is still being made
+    move({ t: 'switch', to: part() === 'verse' ? 'chorus' : 'verse' });
+  };
   /** The room's clocks on this page's audio clock. */
   const toAudio = (t: number) => audioTime(t, off, performance.now() / 1000, ctx!.currentTime);
   function follow(): void {
     if (!player || !ctx || !roomClock || !samples.length) return;
     const a = (c: Clock): Clock => ({ ...c, start: toAudio(c.start) });
     player.follow(roomOld && a(roomOld), a(roomClock), toAudio(playFrom));
+    player.drop(roomDrop === null ? null : toAudio(roomDrop));
   }
   const down = new Set<number>(); // characters this page holds down
   /** A press on a Hit or Gate character: played here in solo, sent to the room online. */
@@ -210,8 +225,15 @@ export const openBackbeat: OpenView = (root, me) => {
     root.style.setProperty('--beat', `${barLength(stage.bpm) / BEATS}s`);
   }
 
+  function showMoves(): void {
+    const sw = $<HTMLButtonElement>('.bb-switch');
+    sw.disabled = !!round || !player?.chorusReady();
+    sw.textContent = part() === 'verse' ? 'Chorus' : 'Verse';
+  }
+
   function showBar(): void {
     frame = requestAnimationFrame(showBar);
+    showMoves();
     const c = player?.now();
     if (!c || !ctx) return;
     const pos = (ctx.currentTime - c.start) / barLength(c.bpm);
@@ -267,7 +289,7 @@ export const openBackbeat: OpenView = (root, me) => {
     $('.bb-cancel').hidden = !(round?.phase === 'build' && round.starter === me);
     $('.bb-band').hidden = round?.phase !== 'results';
     $('.backbeat').dataset.round = round?.phase ?? '';
-    for (const q of ['.bb-style', '.bb-tempo', '.bb-load', '.bb-surprise', '[data-act="playing"]']) $<HTMLInputElement>(q).disabled = !!round;
+    for (const q of ['.bb-style', '.bb-tempo', '.bb-load', '.bb-surprise', '.bb-drop', '[data-act="playing"]']) $<HTMLInputElement>(q).disabled = !!round;
   }
 
   /** Builds the vote buttons and the results, once per round message (never during a click). */
@@ -316,7 +338,7 @@ export const openBackbeat: OpenView = (root, me) => {
       const roomNow = performance.now() / 1000 + off;
       const first = (roomOld && roomClock && roomNow < roomClock.start ? roomOld : roomClock) ?? { start: 0, bpm: stage.bpm, style: stage.style };
       const style = first.style ?? 'dusk';
-      const [buffers, hits] = await Promise.all([renderAll(style, first.bpm, c.sampleRate), renderHits(style, c.sampleRate)]);
+      const [buffers, hits] = await Promise.all([renderAll(style, first.bpm, c.sampleRate, first.part ?? 'verse'), renderHits(style, c.sampleRate, first.part ?? 'verse')]);
       if (ended.signal.aborted) return;
       player = new Player(c, buffers, hits, first);
       player.run(playStage);
@@ -469,6 +491,8 @@ export const openBackbeat: OpenView = (root, me) => {
   $('.bb-style').addEventListener('change', () => act({ t: 'style', style: $<HTMLSelectElement>('.bb-style').value as StyleId }), on);
   $('.bb-letgo').addEventListener('click', () => send?.({ t: 'letgo', slot: selected }), on);
   // Online the room keeps the tempo, fills only free characters and your own, and skips sounds a friend has.
+  $('.bb-drop').addEventListener('click', () => move({ t: 'drop' }), on);
+  $('.bb-switch').addEventListener('click', switchPart, on);
   $('.bb-surprise').addEventListener('click', () => act({ t: 'load', code: encode(surprise(stage)) }), on);
   $('.bb-go').addEventListener('click', () => send?.({ t: 'round', minutes: Number($<HTMLSelectElement>('.bb-minutes').value) }), on);
   $('.bb-cancel').addEventListener('click', () => send?.({ t: 'cancel' }), on);
@@ -517,6 +541,8 @@ export const openBackbeat: OpenView = (root, me) => {
       else if (k === 'm') act({ t: 'mute', slot: selected });
       else if (k === 's') act({ t: 'solo', slot: selected });
       else if (k === ' ') act({ t: 'playing', on: !stage.playing });
+      else if (k === 'd') move({ t: 'drop' });
+      else if (k === 'c') switchPart();
       else return;
       e.preventDefault();
       draw();
@@ -643,9 +669,16 @@ export const openBackbeat: OpenView = (root, me) => {
       offset: () => off,
       clock: () => player?.now() ?? null,
       styles: () => STYLE_IDS,
+      drops: () => player?.drops() ?? [],
+      chorusReady: () => player?.chorusReady() ?? false,
+      /** The loudest sample of each loop this page made for a clock key, for the tests. */
+      madePeaks: (key: string) => player?.madePeaks(key) ?? null,
+      holdChorus: (on: boolean) => player?.holdChorus(on),
+      /** Sends a message to the room as this page. */
+      move: (m: unknown) => send?.(m as never),
       /** The loudest sample of each loop of a style at its own tempo, for the level tests. */
-      peaks: async (id: StyleId) => {
-        const loops = await renderAll(id, styleOf(id).tempo, 44100);
+      peaks: async (id: StyleId, part: Part = 'verse') => {
+        const loops = await renderAll(id, styleOf(id).tempo, 44100, part);
         const out: Record<string, number> = {};
         for (const [sound, b] of loops) {
           let peak = 0;
@@ -667,6 +700,8 @@ export const openBackbeat: OpenView = (root, me) => {
     playing: (by) => `${by} ${stage.playing ? 'started' : 'stopped'} the band.`,
     load: (by) => `${by} loaded a code.`,
     style: (by) => `${by} switched to ${styleOf(band.style).name}.`,
+    switch: (by) => (part() === 'chorus' ? `${by} switched to the chorus.` : `${by} went back to the verse.`),
+    drop: (by) => `${by} dropped it.`,
   };
 
   return {
@@ -715,6 +750,7 @@ export const openBackbeat: OpenView = (root, me) => {
       roomClock = m.clock;
       roomOld = m.oldClock;
       playFrom = m.playFrom;
+      roomDrop = m.drop;
       for (const slot of [...down]) if (!mine(slot)) down.delete(slot);
       if (online && m.by && m.did && m.by !== me) say(SAY[m.did](m.by));
       follow();

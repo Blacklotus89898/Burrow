@@ -332,3 +332,84 @@ test('the Style menu switches the stage and its tempo, and the code remembers it
   await expect(page.locator('.bb-code')).toHaveValue(/^bb3-l-80-/);
   await expect(page.locator('[data-sound="v1"]')).toHaveText('Doo');
 });
+
+const bbe = (page: Page, f: string, ...args: unknown[]) => page.evaluate(([f, args]) => structuredClone((window as any).backbeat[f as string](...(args as unknown[]))), [f, args] as const);
+async function started(page: Page) {
+  await page.mouse.click(640, 360);
+  await expect.poll(() => page.evaluate(() => (window as any).backbeat?.time())).toBeGreaterThan(0);
+}
+async function place(page: Page, slot: number, sound: string) {
+  await page.keyboard.press(String(slot + 1));
+  await page.locator(`[data-sound="${sound}"]`).click();
+  await expect.poll(async () => (await stage(page)).slots[slot].sound).toBe(sound);
+}
+
+test('the chorus sounds are made after the verse and are heard, near the Dusk verse loudness', async ({ page }) => {
+  const peaks = (style: string, part?: string) => page.evaluate(([s, p]) => (window as any).backbeat.peaks(s, p), [style, part] as const) as Promise<Record<string, number>>;
+  const loudest = (p: Record<string, number>, role: string) => Math.max(...Object.entries(p).filter(([id]) => id[0] === role).map(([, v]) => v));
+  const dusk = await peaks('dusk');
+  for (const id of ['dusk', 'lofi', 'funk', 'chip']) {
+    const p = await peaks(id, 'chorus');
+    expect(Object.keys(p)).toHaveLength(20);
+    for (const [sound, v] of Object.entries(p)) {
+      expect(v, `${id} chorus ${sound}`).toBeGreaterThan(0.05);
+      expect(v, `${id} chorus ${sound}`).toBeLessThanOrEqual(1);
+    }
+    for (const role of 'blcv') {
+      const r = loudest(p, role) / loudest(dusk, role);
+      expect(r, `${id} chorus ${role}`).toBeGreaterThanOrEqual(0.5);
+      expect(r, `${id} chorus ${role}`).toBeLessThanOrEqual(2);
+    }
+  }
+  await started(page);
+  await expect.poll(() => bbe(page, 'chorusReady'), { timeout: 10000 }).toBe(true);
+});
+
+test('a drop dips every non-Beat character for one bar', async ({ page }) => {
+  await started(page);
+  await place(page, 0, 'b1');
+  await place(page, 1, 'c1');
+  await place(page, 2, 'v1');
+  await page.keyboard.press('Tab'); // character 3 to Hit
+  await expect.poll(async () => (await stage(page)).slots[2].mode).toBe('hit');
+  await bbe(page, 'move', { t: 'drop' });
+  await expect.poll(async () => ((await bbe(page, 'drops')) as unknown[]).length).toBe(1);
+  const [d] = (await bbe(page, 'drops')) as { at: number; until: number; slots: number[] }[];
+  expect(d.slots).toContain(1);
+  expect(d.slots).toContain(2);
+  expect(d.slots).not.toContain(0);
+  expect(d.until - d.at).toBeCloseTo(2.4, 3);
+});
+
+test('a chorus that is not made yet plays the verse', async ({ page }) => {
+  await started(page);
+  await bbe(page, 'holdChorus', true);
+  await place(page, 0, 'b1');
+  await place(page, 1, 'c1');
+  await bbe(page, 'move', { t: 'switch', to: 'chorus' });
+  await expect.poll(async () => (await bbe(page, 'clock'))?.part, { timeout: 6000 }).toBe('chorus');
+  const c1 = async () => ((await bbe(page, 'booked')) as { kind: string; sound: string; key: string }[]).filter((x) => x.kind === 'loop' && x.sound === 'c1');
+  await expect.poll(async () => (await c1()).some((x) => x.key === 'dusk@100'), { timeout: 8000 }).toBe(true);
+  expect(await bbe(page, 'chorusReady')).toBe(false);
+  await bbe(page, 'holdChorus', false);
+  await expect.poll(() => bbe(page, 'chorusReady'), { timeout: 10000 }).toBe(true);
+  await expect.poll(async () => (await c1()).some((x) => x.key === 'dusk@100#chorus'), { timeout: 10000 }).toBe(true);
+});
+
+test('Drop and Switch buttons and keys', async ({ page }) => {
+  await expect(page.locator('.bb-switch')).toBeDisabled(); // nothing made yet
+  await started(page);
+  await place(page, 0, 'b1');
+  await place(page, 1, 'c1');
+  await expect(page.locator('.bb-switch')).toBeEnabled({ timeout: 10000 });
+  await expect(page.locator('.bb-switch')).toHaveText('Chorus');
+  await page.keyboard.press('c');
+  await expect(page.locator('.bb-switch')).toHaveText('Verse');
+  await expect.poll(async () => (await bbe(page, 'clock'))?.part, { timeout: 6000 }).toBe('chorus');
+  await page.keyboard.press('c');
+  await expect(page.locator('.bb-switch')).toHaveText('Chorus');
+  await expect.poll(async () => (await bbe(page, 'clock'))?.part ?? 'verse', { timeout: 6000 }).toBe('verse');
+  await page.keyboard.press('d');
+  await expect.poll(async () => ((await bbe(page, 'drops')) as unknown[]).length).toBe(1);
+  await expect(page.locator('.bb-keys')).toContainText('drop');
+});
