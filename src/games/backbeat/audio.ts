@@ -265,7 +265,7 @@ export class Player {
   private render(bpm: number): void {
     if (this.rendered.has(bpm) || this.rendering === bpm) return;
     this.rendering = bpm;
-    renderAll(bpm, this.ctx.sampleRate)
+    renderAll('dusk', bpm, this.ctx.sampleRate)
       .then((b) => {
         this.rendered.set(bpm, b);
         for (const k of this.rendered.keys()) if (k !== this.clock?.bpm && k !== this.oldClock?.bpm) this.rendered.delete(k);

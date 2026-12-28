@@ -7,6 +7,7 @@ import type { BackbeatMsg, RoundMsg } from './room.ts';
 import { MIX_BARS } from './round.ts';
 import { ROLES, type Role, SOUNDS, soundById } from './sounds.ts';
 import { audible, decode, encode, MODES, newStage, SLOTS, type Stage, type StageMsg } from './stage.ts';
+import { soundName } from './styles/index.ts';
 import { surprise } from './surprise.ts';
 import { renderAll, renderHits } from './synth.ts';
 import { audioTime, offset, type Sample } from './sync.ts';
@@ -128,7 +129,7 @@ export const openBackbeat: OpenView = (root, me) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.dataset.sound = s.id;
-      b.textContent = s.name;
+      b.textContent = soundName('dusk', s.id);
       group.querySelector('div')!.append(b);
     }
     $('.bb-tray').append(group);
@@ -179,8 +180,8 @@ export const openBackbeat: OpenView = (root, me) => {
       b.classList.toggle('playing', audible(stage, i));
       b.style.setProperty('--c', sound ? COLOURS[sound.role] : '#3a3f55');
       b.querySelector('.bb-hat')!.innerHTML = sound ? HATS[sound.role] : '';
-      b.querySelector('.bb-name')!.textContent = sound?.name ?? 'empty';
-      b.setAttribute('aria-label', `Character ${i + 1}: ${sound?.name ?? 'empty'}`);
+      b.querySelector('.bb-name')!.textContent = sound ? soundName('dusk', sound.id) : 'empty';
+      b.setAttribute('aria-label', `Character ${i + 1}: ${sound ? soundName('dusk', sound.id) : 'empty'}`);
       b.querySelector('.bb-mode')!.textContent = slot.mode === 'loop' ? '' : slot.mode === 'hit' ? 'H' : 'G';
       const owner = online && !round ? claims[i] : null;
       b.querySelector('.bb-owner')!.textContent = owner === null ? '' : owner === me ? 'you' : owner;
@@ -305,7 +306,7 @@ export const openBackbeat: OpenView = (root, me) => {
     cover.textContent = 'Making sounds...';
     try {
       const bpm = roomClock?.bpm ?? stage.bpm;
-      const [buffers, hits] = await Promise.all([renderAll(bpm, c.sampleRate), renderHits(c.sampleRate)]);
+      const [buffers, hits] = await Promise.all([renderAll('dusk', bpm, c.sampleRate), renderHits('dusk', c.sampleRate)]);
       if (ended.signal.aborted) return;
       player = new Player(c, buffers, hits, bpm);
       player.run(playStage);
