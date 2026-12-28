@@ -225,4 +225,9 @@ export const chip: Style = {
   },
   loops,
   hits,
+  combos: [
+    { id: 'chip-1', name: 'Boss Room', hint: "The hero's tune over the rumbling bass and a bonk", sounds: ['b1', 'l5', 'v4'], bonus: { verse: () => {}, chorus: () => {} } },
+    { id: 'chip-2', name: 'Coin Rush', hint: 'Coins, the arpeggio and a hopping bass', sounds: ['b5', 'c1', 'l2'], bonus: { verse: () => {}, chorus: () => {} } },
+    { id: 'chip-3', name: 'Star Field', hint: 'Two twinkly chords and an echo', sounds: ['c2', 'c3', 'v5'], bonus: { verse: () => {}, chorus: () => {} } },
+  ],
 };

@@ -431,4 +431,9 @@ export const dusk: Style = {
   },
   loops,
   hits,
+  combos: [
+    { id: "dusk-1", name: "Night Shift", hint: "A walking bass under a hum, on the plainest beat", sounds: ["b1", "l3", "v4"], bonus: { verse: () => {}, chorus: () => {} } },
+    { id: "dusk-2", name: "Campfire", hint: "Plucked chords, the lowest bass and two kinds of singing", sounds: ["c2", "l1", "v1", "v5"], bonus: { verse: () => {}, chorus: () => {} } },
+    { id: "dusk-3", name: "Porch Light", hint: "Claps, the organ and a shout", sounds: ["b4", "c3", "v3"], bonus: { verse: () => {}, chorus: () => {} } },
+  ],
 };

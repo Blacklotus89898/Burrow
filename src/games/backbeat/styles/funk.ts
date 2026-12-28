@@ -198,4 +198,9 @@ export const funk: Style = {
   },
   loops,
   hits,
+  combos: [
+    { id: 'funk-1', name: 'Block Party', hint: 'A stomp, the slap bass, the horns and a woo', sounds: ['b1', 'l1', 'c3', 'v3'], bonus: { verse: () => {}, chorus: () => {} } },
+    { id: 'funk-2', name: 'Heat Wave', hint: 'The wah bass, the clav and some soul', sounds: ['l4', 'c4', 'v4'], bonus: { verse: () => {}, chorus: () => {} } },
+    { id: 'funk-3', name: 'Sunday Best', hint: 'A crack on the snare, a rising chord and the gospel singers', sounds: ['b2', 'c5', 'v5'], bonus: { verse: () => {}, chorus: () => {} } },
+  ],
 };

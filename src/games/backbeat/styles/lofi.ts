@@ -432,4 +432,9 @@ export const lofi: Style = {
   },
   loops,
   hits,
+  combos: [
+    { id: 'lofi-1', name: 'Rainy Window', hint: 'Dusty drums, hazy chords and a sigh', sounds: ['b2', 'c3', 'v5'], bonus: { verse: () => {}, chorus: () => {} } },
+    { id: 'lofi-2', name: 'Late Bus', hint: 'Brushed drums, the keys, a strolling bass and a doo', sounds: ['b3', 'c1', 'l3', 'v1'], bonus: { verse: () => {}, chorus: () => {} } },
+    { id: 'lofi-3', name: 'Tape Dream', hint: 'The tape, a lullaby and the throbbing bass', sounds: ['c5', 'l5', 'v4'], bonus: { verse: () => {}, chorus: () => {} } },
+  ],
 };
