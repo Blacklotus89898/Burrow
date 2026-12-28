@@ -140,10 +140,11 @@ test('Surprise fills free characters with a random band and leaves a friend\'s c
 
   await bob.getByRole('button', { name: 'Surprise' }).click();
   await expect.poll(async () => (await bb(ana, 'stage')).slots.filter((x: { sound: string | null }) => x.sound).length).toBeGreaterThanOrEqual(4);
+  // Surprise is several changes: wait until both pages have all of them.
+  await expect.poll(async () => JSON.stringify(await bb(ana, 'stage')) === JSON.stringify(await bb(bob, 'stage'))).toBe(true);
   const s = await bb(ana, 'stage');
   expect(s.slots[0].sound).toBe('c1');
   expect(s.bpm).toBe(bpm);
-  expect(s).toEqual(await bb(bob, 'stage'));
 });
 
 type Seg = { kind: string; key?: string; at: number };
