@@ -170,3 +170,10 @@ test('a Funk stage round-trips as a bb3-f code at 104', () => {
   expect(encode(s).startsWith('bb3-f-104-p-')).toBe(true);
   expect(decode(encode(s))).toEqual(s);
 });
+
+test('a Chip stage round-trips as a bb3-c code at 128', () => {
+  const s = newStage();
+  expect(apply(s, { t: 'style', style: 'chip' })).toBe(true);
+  expect(encode(s).startsWith('bb3-c-128-p-')).toBe(true);
+  expect(decode(encode(s))).toEqual(s);
+});

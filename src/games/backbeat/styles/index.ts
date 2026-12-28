@@ -1,6 +1,7 @@
 import type { Kit } from '../kit.ts';
 import type { SoundId } from '../sounds.ts';
 import { dusk } from './dusk.ts';
+import { chip } from './chip.ts';
 import { funk } from './funk.ts';
 import { lofi } from './lofi.ts';
 
@@ -22,7 +23,7 @@ export type Style = {
   hits: Record<SoundId, (k: Kit, chord: number) => void>;
 };
 
-const STYLES: Partial<Record<StyleId, Style>> = { dusk, lofi, funk };
+const STYLES: Partial<Record<StyleId, Style>> = { dusk, lofi, funk, chip };
 
 /** The styles that exist, in menu order. */
 export const STYLE_IDS = (['dusk', 'lofi', 'funk', 'chip'] as const).filter((id) => STYLES[id]);
