@@ -10,7 +10,7 @@ The owner asked for more music and more fun, in the order Styles, then Live move
 - **One album for the arcade**, kept on the server's disk:
   - each combo you haven't found shows its name and a hint;
   - each found one shows its recipe, who found it and when, and a Load button.
-- **First find.** Everyone online sees a line naming the finder, with the count.
+- **First find.** Everyone in Backbeat sees a line naming the finder, with the count. Not the lobby or the other games: a game never touches another game (Burrow AGENTS.md), so this is my call.
 
 ## Non-goals
 - Albums for each player, and accounts.
@@ -44,7 +44,7 @@ The owner asked for more music and more fun, in the order Styles, then Live move
 
 ### When a combo counts
 - **Its sounds:** every sound in its set is on a character in Loop mode, and that character is playing.
-  - "Playing" is `audible()`: on, not muted, not silenced by the band's Solo.
+  - "Playing" means on and not muted. Online, Solo belongs to each page, so the room ignores it in the shared band (my call). In a Build-phase stage, which the room holds, `audible()` counts Solo too.
   - The band is playing (`stage.playing`).
   - Places on the stage don't matter. Extra characters with other sounds don't matter.
 - **The style:** the stage's style is the combo's style.
@@ -62,16 +62,19 @@ The owner asked for more music and more fun, in the order Styles, then Live move
   - the bonus melody, on its own sound chain (centre, a little room), from `at`, in the playing clock's style and part (verse or chorus);
   - the combo's characters (the ones holding its sounds) do a special move, a CSS animation, for the 4 bars.
 - **Each bonus has a verse tune and a chorus tune.** The style's chords change in the chorus, so a fixed tune would clash. Bonus tunes are made by the same kit recipes as the loops.
+- **Booked means earned** (my call). A booked bonus plays even if the combo breaks while it waits.
 - **Cancelled by:**
   - a tempo or style change: a waiting bonus is cancelled, and a playing one stops where the new clock starts (that is a bar line);
-  - a Switch: the bonus goes on, in the new part from the switch bar;
+  - the band stopping, or a round starting: the same as a tempo change;
+  - a Switch: the bonus keeps its 4-bar span in room time (a Switch keeps the tempo, so bars stay the same length) and plays the new part from the switch bar. The loop-line check then counts loop lines from the new clock's start (my call);
   - a Drop: dips the bonus too.
 - **Rounds:**
-  - **during Build**, the room checks each builder's own stage, and the bonus plays on that builder's page only. A find there counts, credited to that builder;
+  - **during Build**, the room checks each builder's own stage, and the bonus plays on that builder's page only. A find there counts, credited to that builder. But it is announced and added to the album only when the round ends, so it doesn't reveal the builder's mix to rivals (my call). If two builders find the same combo, the one who found it on the earlier loop line gets it; on the same loop line, the first in the round's play order (my call);
   - **in Listen**, mixes play no bonuses.
 
 ### Who found it
-- The room keeps, for each character, who made its last change (put, toggle, mute or mode). The credit for a find goes to whoever made the latest change among the combo's characters, the one who completed it.
+- The room keeps, for each character, who made its last change (put, toggle, mute, mode, or a load or Surprise that changed it). The credit for a find goes to whoever made the latest change among the combo's characters, the one who completed it. A style switch or the band starting can also complete a combo; then the credit goes to whoever switched or started it.
+- **A find is recorded when its bonus is booked**, not when it plays. A new combo waiting its turn is recorded when its own bonus is booked.
 - In a round's Build phase, the credit goes to the builder.
 
 ### The album
@@ -84,7 +87,10 @@ The owner asked for more music and more fun, in the order Styles, then Live move
 - **Page:** an **Album** button with the count ("Album 4/12") opens a panel, with tabs for each style.
   - Not found: the combo's name and its hint.
   - Found: the recipe as sound names, who found it, the date, and **Load**.
-  - Load puts the recipe on free characters (like Surprise: online it fills only free characters and your own, and keeps the tempo), switching to the style if needed. It is disabled during a round.
+  - Load puts the recipe on free characters and your own, like Surprise, and is disabled during a round.
+    - **Same style:** it keeps the tempo.
+    - **Another style:** it switches style, and so takes that style's tempo, like the Style menu.
+    - **Too few free characters:** Load does nothing and says "Needs N free characters." It never puts half a combo (my call).
 - **Solo page** (`?solo=1`): no server, so the album starts empty and isn't saved. Bonuses still play there.
 
 ### Combos (content)
