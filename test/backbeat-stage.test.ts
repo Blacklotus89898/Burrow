@@ -62,7 +62,7 @@ test('save code round-trips and refuses junk', () => {
   apply(s, { t: 'toggle', slot: 7 });
   apply(s, { t: 'solo', slot: 0 });
   expect(decode(encode(s))).toEqual(s);
-  expect(encode(s).length).toBeLessThan(80);
+  expect(encode(s).length).toBeLessThan(82) // 80 before styles, + "d-";
   expect(decode('x'.repeat(201))).toBeNull();
   expect(decode(encode(s).replace('v4', 'zz'))).toBeNull();
   expect(decode(encode(s).replace('128', '200'))).toBeNull();
@@ -123,8 +123,43 @@ test('bb2 round-trips a full stage; bb1 codes still load', () => {
     apply(s, { t: 'toggle', slot: i });
   });
   apply(s, { t: 'tempo', bpm: 140 });
-  expect(encode(s).startsWith('bb2-')).toBe(true);
+  expect(encode(s).startsWith('bb3-d-140-')).toBe(true);
   expect(decode(encode(s))).toEqual(s);
   const old = decode('bb1-120-p-v3-_-_-_-_-_-_-_')!;
   expect(old.slots[0]).toMatchObject({ sound: 'v3', mode: 'loop', x: 15, y: 30 });
+});
+
+test('a new stage is Dusk, and a bb3 code keeps the style', () => {
+  const s = newStage();
+  expect(s.style).toBe('dusk');
+  expect(encode(s).startsWith('bb3-d-100-p-')).toBe(true);
+  expect(decode(encode(s))).toEqual(s);
+});
+
+test('bb2 and bb1 codes load as Dusk, at their own tempo', () => {
+  const b2 = encode(newStage()).replace('bb3-d-100-', 'bb2-120-');
+  expect(decode(b2)).toMatchObject({ style: 'dusk', bpm: 120 });
+  expect(decode('bb1-90-p-v3-_-_-_-_-_-_-_')).toMatchObject({ style: 'dusk', bpm: 90 });
+});
+
+test('a bb3 code with an unknown style, or without one, is refused', () => {
+  const good = encode(newStage());
+  expect(decode(good.replace('bb3-d-', 'bb3-z-'))).toBeNull();
+  expect(decode(good.replace('bb3-d-', 'bb3-'))).toBeNull();
+});
+
+test('a style message sets the style and its tempo; an unknown one is refused', () => {
+  const s = newStage();
+  apply(s, { t: 'tempo', bpm: 130 });
+  expect(apply(s, { t: 'style', style: 'dusk' })).toBe(true);
+  expect(s).toMatchObject({ style: 'dusk', bpm: 100 });
+  expect(apply(s, { t: 'style', style: 'disco' } as never)).toBe(false);
+  expect(s.style).toBe('dusk');
+});
+
+test('a Lo-fi stage round-trips as a bb3-l code', () => {
+  const s = newStage();
+  apply(s, { t: 'style', style: 'lofi' });
+  expect(encode(s).startsWith('bb3-l-80-p-')).toBe(true);
+  expect(decode(encode(s))).toEqual(s);
 });

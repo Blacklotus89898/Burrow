@@ -1,8 +1,11 @@
 import type { Room, Send } from '../../shared/room.ts';
 import { type Clock, clockAt } from './beat.ts';
-import { claimOnTouch, type Claims, letGo, loadShared, mayChange, newOnline, type Online, playAt, pressAt, retime, slotOf } from './online.ts';
+import { claimOnTouch, type Claims, letGo, loadShared, mayChange, newOnline, type Online, playAt, pressAt, retime, slotOf, STYLE_MARGIN } from './online.ts';
 import { cancel, LENGTHS, type Phase, type Round, results, startRound, stepRound, vote } from './round.ts';
 import { apply, decode, encode, SLOTS, type Stage } from './stage.ts';
+import { type StyleId, styleOf } from './styles/index.ts';
+
+type Did = 'tempo' | 'playing' | 'load' | 'style';
 
 /** A compare round as one player sees it. mine: their private stage (builders, while building).
  *  mixes: save codes in play order, from Listen on. own: which of them is theirs (-1: none). */
@@ -23,7 +26,7 @@ export type RoundMsg =
 
 /** Server to page. stage: to everyone after a change (by and did name who changed the whole stage). */
 export type BackbeatMsg =
-  | { t: 'stage'; stage: Stage; clock: Clock; oldClock: Clock | null; claims: Claims; playFrom: number; by?: string; did?: 'tempo' | 'playing' | 'load' }
+  | { t: 'stage'; stage: Stage; clock: Clock; oldClock: Clock | null; claims: Claims; playFrom: number; by?: string; did?: Did }
   | { t: 'pong'; c: number; s: number }
   | { t: 'press'; slot: number; down: boolean; at: number }
   | { t: 'tick' }
@@ -104,11 +107,13 @@ export class BackbeatRoom implements Room {
     const wasPlaying = this.o.stage.playing;
     if (msg.t === 'load') {
       loadShared(this.o, name, msg.code as string);
-      this.setTempo(decode(msg.code as string)!.bpm);
-    } else if (msg.t === 'tempo') this.setTempo(msg.bpm as number);
+      const loaded = decode(msg.code as string)!;
+      this.setClock(loaded.style, loaded.bpm);
+    } else if (msg.t === 'tempo') this.setClock(this.o.stage.style, msg.bpm as number);
+    else if (msg.t === 'style') this.setClock(msg.style as StyleId, styleOf(msg.style as StyleId).tempo);
     else apply(this.o.stage, m);
     if (this.o.stage.playing !== wasPlaying) this.o.playFrom = playAt(this.o.oldClock, this.o.clock, this.now());
-    const did = msg.t === 'tempo' || msg.t === 'playing' || msg.t === 'load' ? msg.t : undefined;
+    const did = msg.t === 'tempo' || msg.t === 'playing' || msg.t === 'load' || msg.t === 'style' ? msg.t : undefined;
     this.tellAll(did && { by: name, did });
     return true;
   }
@@ -144,6 +149,7 @@ export class BackbeatRoom implements Room {
       const now = this.now();
       const started = startRound([...this.sends.keys()], name, msg.minutes as number, this.o.stage.bpm, now, this.minute);
       if (!started) return void send({ t: 'round', phase: null, why: 'A round needs 2 people in Backbeat.' }), true;
+      for (const s of started.stages.values()) s.style = this.o.stage.style; // the round plays in the band's style
       for (const n of [...this.held.keys()]) this.release(n); // nothing of the band stays held
       this.round = started;
       this.tellRound();
@@ -175,7 +181,7 @@ export class BackbeatRoom implements Room {
     if (msg.t === 'letgo') return isSlot(msg.slot);
     const trial = structuredClone(mine ?? this.o.stage);
     if (!apply(trial, msg)) return false;
-    if (mine && msg.t !== 'tempo' && msg.t !== 'playing' && msg.t !== 'load') apply(mine, msg);
+    if (mine && msg.t !== 'tempo' && msg.t !== 'playing' && msg.t !== 'load' && msg.t !== 'style') apply(mine, msg);
     send(this.roundMsg(name));
     return true;
   }
@@ -247,20 +253,27 @@ export class BackbeatRoom implements Room {
     if (!held.size) this.held.delete(name);
   }
 
-  private setTempo(bpm: number): void {
-    if (bpm === this.o.stage.bpm) return;
+  /** A new tempo or style starts on a bar line; one still waiting to start is dropped. A new
+   *  style waits STYLE_MARGIN, so every page can render it, and lets go of held characters. */
+  private setClock(style: StyleId, bpm: number): void {
+    const stage = this.o.stage;
+    if (bpm === stage.bpm && style === stage.style) return;
     const now = this.now();
-    this.o.stage.bpm = bpm;
-    const playing = clockAt(this.o.oldClock, this.o.clock, now); // a tempo still waiting to start is dropped
+    const shown = style !== stage.style; // pages let go of what they hold when the style they show changes
+    stage.bpm = bpm;
+    stage.style = style;
+    const playing = clockAt(this.o.oldClock, this.o.clock, now);
+    const switched = style !== (playing.style ?? 'dusk');
     this.o.oldClock = playing;
-    this.o.clock = retime(playing, bpm, now);
+    this.o.clock = retime(playing, bpm, now, switched ? STYLE_MARGIN : undefined, style);
+    if (switched || shown) for (const n of [...this.held.keys()]) this.release(n);
   }
 
-  private stageMsg(extra?: { by: string; did: 'tempo' | 'playing' | 'load' }): BackbeatMsg {
+  private stageMsg(extra?: { by: string; did: Did }): BackbeatMsg {
     return { t: 'stage', stage: this.o.stage, clock: this.o.clock, oldClock: this.o.oldClock, claims: this.o.claims, playFrom: this.o.playFrom, ...extra };
   }
 
-  private tellAll(extra?: { by: string; did: 'tempo' | 'playing' | 'load' }): void {
+  private tellAll(extra?: { by: string; did: Did }): void {
     const m = this.stageMsg(extra);
     for (const send of this.sends.values()) send(m);
   }

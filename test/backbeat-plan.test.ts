@@ -115,7 +115,7 @@ describe('planOn', () => {
   test('one clock: like plan, by time', () => {
     const s = one();
     const a = planOn(null, c, s, -Infinity, 1.9, new Set(), ready);
-    expect(a.segments).toEqual([{ slot: 0, sound: 'b1', at: 2, offset: 2, length: 2, bar: 1, bpm: 120 }]);
+    expect(a.segments).toEqual([{ slot: 0, sound: 'b1', at: 2, offset: 2, length: 2, bar: 1, key: 'dusk@120' }]);
     expect(planOn(null, c, s, a.bookedUntil, 1.95, new Set(), ready).segments).toEqual([]);
   });
 
@@ -131,18 +131,62 @@ describe('planOn', () => {
     const old = { start: 0, bpm: 120 };
     const cur = { start: 6, bpm: 60 }; // 4 s bars from 6 s
     let r = planOn(old, cur, s, -Infinity, 3.95, new Set(), ready);
-    expect(r.segments.map((x) => [x.at, x.bpm])).toEqual([[4, 120]]);
+    expect(r.segments.map((x) => [x.at, x.key])).toEqual([[4, 'dusk@120']]);
     r = planOn(old, cur, s, r.bookedUntil, 5.95, new Set(), ready);
-    expect(r.segments.map((x) => [x.at, x.bpm, x.bar])).toEqual([[6, 60, 0]]);
+    expect(r.segments.map((x) => [x.at, x.key, x.bar])).toEqual([[6, 'dusk@60', 0]]);
     r = planOn(old, cur, s, r.bookedUntil, 9.95, new Set(), ready);
-    expect(r.segments.map((x) => [x.at, x.bpm])).toEqual([[10, 60]]);
+    expect(r.segments.map((x) => [x.at, x.key])).toEqual([[10, 'dusk@60']]);
+  });
+
+  test('a new style that is not ready yet keeps the old clock playing until its start, then books nothing until ready', () => {
+    const s = one();
+    const old = { start: 0, bpm: 120 };
+    const cur = { start: 6, bpm: 120, style: 'lofi' as const };
+    const lofiReady = { now: false };
+    const ready = (k: { style?: string }) => (k.style ?? 'dusk') === 'dusk' || lofiReady.now;
+    let r = planOn(old, cur, s, -Infinity, 3.95, new Set(), ready);
+    expect(r.segments.map((x) => [x.at, x.key])).toEqual([[4, 'dusk@120']]);
+    r = planOn(old, cur, s, r.bookedUntil, 5.95, new Set(), ready);
+    expect(r.segments).toEqual([]); // lofi's first bar at 6: not ready, and Dusk does not go on past it
+    r = planOn(old, cur, s, r.bookedUntil, 7.95, new Set(), ready);
+    expect(r.segments).toEqual([]);
+    lofiReady.now = true;
+    r = planOn(old, cur, s, r.bookedUntil, 9.95, new Set(), ready);
+    expect(r.segments.map((x) => [x.at, x.key])).toEqual([[10, 'lofi@120']]);
+  });
+
+  test('a slower new clock books none of its bars before its start, even one between the old bars', () => {
+    const s = one();
+    const old = { start: 0, bpm: 100 }; // 2.4 s bars: 0, 2.4, 4.8, 7.2
+    const cur = { start: 7.2, bpm: 80, style: 'lofi' as const }; // 3 s bars; bar -1 would be at 4.2
+    let r = planOn(old, cur, s, -Infinity, 2.35, new Set(), () => true);
+    const all = [...r.segments];
+    for (const now of [4.15, 4.75, 7.15]) {
+      r = planOn(old, cur, s, r.bookedUntil, now, new Set(), () => true);
+      all.push(...r.segments);
+    }
+    expect(all.map((x) => [x.at, x.key])).toEqual([
+      [2.4, 'dusk@100'],
+      [4.8, 'dusk@100'],
+      [7.2, 'lofi@80'],
+    ]);
+  });
+
+  test('segments carry the key of the clock they were booked on', () => {
+    const s = one();
+    const old = { start: 0, bpm: 100 };
+    const cur = { start: 4.8, bpm: 80, style: 'lofi' as const }; // 3 s bars from 4.8
+    let r = planOn(old, cur, s, -Infinity, 2.35, new Set(), () => true);
+    expect(r.segments.map((x) => x.key)).toEqual(['dusk@100']);
+    r = planOn(old, cur, s, r.bookedUntil, 4.75, new Set(), () => true);
+    expect(r.segments.map((x) => [x.at, x.key])).toEqual([[4.8, 'lofi@80']]);
   });
 
   test('sounds for the new tempo not ready yet: its bars wait, none are played late', () => {
     const s = one();
     const old = { start: 0, bpm: 120 };
     const cur = { start: 6, bpm: 60 };
-    let r = planOn(old, cur, s, 4, 5.95, new Set(), (bpm) => bpm === 120);
+    let r = planOn(old, cur, s, 4, 5.95, new Set(), (k) => k.bpm === 120);
     expect(r.segments).toEqual([]);
     r = planOn(old, cur, s, r.bookedUntil, 6.5, new Set(), ready);
     expect(r.segments).toEqual([]);
@@ -226,6 +270,8 @@ describe('online timing', () => {
     expect(sameClock({ start: 10, bpm: 100 }, { start: 10.004, bpm: 100 })).toBe(true);
     expect(sameClock({ start: 10, bpm: 100 }, { start: 10, bpm: 101 })).toBe(false);
     expect(sameClock({ start: 10, bpm: 100 }, { start: 12.4, bpm: 100 })).toBe(false);
+    expect(sameClock({ start: 10, bpm: 100 }, { start: 10, bpm: 100, style: 'lofi' })).toBe(false);
+    expect(sameClock({ start: 10, bpm: 100 }, { start: 10, bpm: 100, style: 'dusk' })).toBe(true);
     expect(sameClock(null, { start: 10, bpm: 100 })).toBe(false);
   });
 

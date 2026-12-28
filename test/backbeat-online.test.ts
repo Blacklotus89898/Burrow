@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { barLength, barStart, beatStart, nextBar } from '../src/games/backbeat/beat.ts';
-import { claimOnTouch, letGo, loadShared, MARGIN, mayChange, newOnline, pressAt, retime, TEMPO_MARGIN } from '../src/games/backbeat/online.ts';
+import { claimOnTouch, letGo, loadShared, MARGIN, mayChange, newOnline, pressAt, retime, STYLE_MARGIN, TEMPO_MARGIN } from '../src/games/backbeat/online.ts';
 import { encode, newStage } from '../src/games/backbeat/stage.ts';
 
 describe('claims', () => {
@@ -96,4 +96,13 @@ describe('server time', () => {
     expect(pressAt(old, cur, 1)).toBeCloseTo(1.2, 9); // old beats are 0.6 s apart
     expect(pressAt(old, cur, 2.3)).toBeCloseTo(2.4 + 60 / 140, 9); // past the switch: new beats
   });
+});
+
+test('retime keeps the playing style unless told another, and takes a margin', () => {
+  const old = { start: 0, bpm: 100, style: 'lofi' as const };
+  expect(retime(old, 90, 0.1)).toMatchObject({ bpm: 90, style: 'lofi', start: 2.4 });
+  const c = retime(old, 100, 0.1, STYLE_MARGIN, 'dusk');
+  expect(c).toMatchObject({ style: 'dusk', start: 2.4 }); // first bar line after 2.1 s
+  expect(retime({ start: 0, bpm: 100 }, 90, 0.1)).not.toHaveProperty('style');
+  expect(retime(old, 100, 0.5, STYLE_MARGIN).start).toBeCloseTo(4.8, 9); // after 2.5 s
 });

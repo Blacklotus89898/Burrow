@@ -7,6 +7,7 @@ import type { BackbeatMsg, RoundMsg } from './room.ts';
 import { MIX_BARS } from './round.ts';
 import { ROLES, type Role, SOUNDS, soundById } from './sounds.ts';
 import { audible, decode, encode, MODES, newStage, SLOTS, type Stage, type StageMsg } from './stage.ts';
+import { soundName, STYLE_IDS, type StyleId, styleOf } from './styles/index.ts';
 import { surprise } from './surprise.ts';
 import { renderAll, renderHits } from './synth.ts';
 import { audioTime, offset, type Sample } from './sync.ts';
@@ -39,6 +40,7 @@ const PAGE = `
         <button type="button" data-act="solo">Solo</button>
         <button type="button" data-act="playing">Stop</button>
       </div>
+      <label>Style <select class="bb-style">${STYLE_IDS.map((id) => `<option value="${id}">${styleOf(id).name}</option>`).join('')}</select></label>
       <label>Tempo <input type="number" class="bb-tempo" min="${TEMPO.min}" max="${TEMPO.max}" step="1" /></label>
       <label>Save code <input class="bb-code" spellcheck="false" maxlength="200" /></label>
       <div class="bb-buttons">
@@ -128,7 +130,7 @@ export const openBackbeat: OpenView = (root, me) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.dataset.sound = s.id;
-      b.textContent = s.name;
+      b.textContent = soundName(stage.style, s.id);
       group.querySelector('div')!.append(b);
     }
     $('.bb-tray').append(group);
@@ -154,7 +156,7 @@ export const openBackbeat: OpenView = (root, me) => {
   const toAudio = (t: number) => audioTime(t, off, performance.now() / 1000, ctx!.currentTime);
   function follow(): void {
     if (!player || !ctx || !roomClock || !samples.length) return;
-    const a = (c: Clock): Clock => ({ start: toAudio(c.start), bpm: c.bpm });
+    const a = (c: Clock): Clock => ({ ...c, start: toAudio(c.start) });
     player.follow(roomOld && a(roomOld), a(roomClock), toAudio(playFrom));
   }
   const down = new Set<number>(); // characters this page holds down
@@ -179,8 +181,8 @@ export const openBackbeat: OpenView = (root, me) => {
       b.classList.toggle('playing', audible(stage, i));
       b.style.setProperty('--c', sound ? COLOURS[sound.role] : '#3a3f55');
       b.querySelector('.bb-hat')!.innerHTML = sound ? HATS[sound.role] : '';
-      b.querySelector('.bb-name')!.textContent = sound?.name ?? 'empty';
-      b.setAttribute('aria-label', `Character ${i + 1}: ${sound?.name ?? 'empty'}`);
+      b.querySelector('.bb-name')!.textContent = sound ? soundName(stage.style, sound.id) : 'empty';
+      b.setAttribute('aria-label', `Character ${i + 1}: ${sound ? soundName(stage.style, sound.id) : 'empty'}`);
       b.querySelector('.bb-mode')!.textContent = slot.mode === 'loop' ? '' : slot.mode === 'hit' ? 'H' : 'G';
       const owner = online && !round ? claims[i] : null;
       b.querySelector('.bb-owner')!.textContent = owner === null ? '' : owner === me ? 'you' : owner;
@@ -191,12 +193,18 @@ export const openBackbeat: OpenView = (root, me) => {
       }
     });
     for (const b of root.querySelectorAll<HTMLButtonElement>('[data-mode]')) b.classList.toggle('chosen', stage.slots[selected].mode === b.dataset.mode);
-    for (const b of root.querySelectorAll<HTMLButtonElement>('[data-sound]')) b.classList.toggle('used', stage.slots.some((s) => s.sound === b.dataset.sound));
+    for (const b of root.querySelectorAll<HTMLButtonElement>('[data-sound]')) {
+      b.classList.toggle('used', stage.slots.some((s) => s.sound === b.dataset.sound));
+      b.textContent = soundName(stage.style, b.dataset.sound!);
+    }
     $('[data-act="playing"]').textContent = stage.playing ? 'Stop' : 'Start';
     $('.bb-letgo').hidden = !online || !!round || claims[selected] !== me;
     drawRound();
     const tempo = $<HTMLInputElement>('.bb-tempo');
     if (document.activeElement !== tempo) tempo.value = String(stage.bpm);
+    const style = $<HTMLSelectElement>('.bb-style');
+    if (document.activeElement !== style) style.value = stage.style;
+    root.style.setProperty('--tint', styleOf(stage.style).tint);
     const code = $<HTMLInputElement>('.bb-code');
     if (document.activeElement !== code) code.value = encode(stage);
     root.style.setProperty('--beat', `${barLength(stage.bpm) / BEATS}s`);
@@ -259,7 +267,7 @@ export const openBackbeat: OpenView = (root, me) => {
     $('.bb-cancel').hidden = !(round?.phase === 'build' && round.starter === me);
     $('.bb-band').hidden = round?.phase !== 'results';
     $('.backbeat').dataset.round = round?.phase ?? '';
-    for (const q of ['.bb-tempo', '.bb-load', '.bb-surprise', '[data-act="playing"]']) $<HTMLInputElement>(q).disabled = !!round;
+    for (const q of ['.bb-style', '.bb-tempo', '.bb-load', '.bb-surprise', '[data-act="playing"]']) $<HTMLInputElement>(q).disabled = !!round;
   }
 
   /** Builds the vote buttons and the results, once per round message (never during a click). */
@@ -304,10 +312,13 @@ export const openBackbeat: OpenView = (root, me) => {
     const cover = $('.bb-start');
     cover.textContent = 'Making sounds...';
     try {
-      const bpm = roomClock?.bpm ?? stage.bpm;
-      const [buffers, hits] = await Promise.all([renderAll(bpm, c.sampleRate), renderHits(c.sampleRate)]);
+      // The clock playing now is made first (the old one while a switch waits); the player makes the next on its own.
+      const roomNow = performance.now() / 1000 + off;
+      const first = (roomOld && roomClock && roomNow < roomClock.start ? roomOld : roomClock) ?? { start: 0, bpm: stage.bpm, style: stage.style };
+      const style = first.style ?? 'dusk';
+      const [buffers, hits] = await Promise.all([renderAll(style, first.bpm, c.sampleRate), renderHits(style, c.sampleRate)]);
       if (ended.signal.aborted) return;
-      player = new Player(c, buffers, hits, bpm);
+      player = new Player(c, buffers, hits, first);
       player.run(playStage);
       follow();
       cover.hidden = true;
@@ -455,6 +466,7 @@ export const openBackbeat: OpenView = (root, me) => {
     },
     on,
   );
+  $('.bb-style').addEventListener('change', () => act({ t: 'style', style: $<HTMLSelectElement>('.bb-style').value as StyleId }), on);
   $('.bb-letgo').addEventListener('click', () => send?.({ t: 'letgo', slot: selected }), on);
   // Online the room keeps the tempo, fills only free characters and your own, and skips sounds a friend has.
   $('.bb-surprise').addEventListener('click', () => act({ t: 'load', code: encode(surprise(stage)) }), on);
@@ -630,6 +642,18 @@ export const openBackbeat: OpenView = (root, me) => {
       claims: () => claims,
       offset: () => off,
       clock: () => player?.now() ?? null,
+      styles: () => STYLE_IDS,
+      /** The loudest sample of each loop of a style at its own tempo, for the level tests. */
+      peaks: async (id: StyleId) => {
+        const loops = await renderAll(id, styleOf(id).tempo, 44100);
+        const out: Record<string, number> = {};
+        for (const [sound, b] of loops) {
+          let peak = 0;
+          for (let ch = 0; ch < b.numberOfChannels; ch++) for (const v of b.getChannelData(ch)) peak = Math.max(peak, Math.abs(v));
+          out[sound] = peak;
+        }
+        return out;
+      },
       /** An audio time on the room's clock, to compare two pages. */
       roomTime: (t: number) => (ctx ? t - ctx.currentTime + performance.now() / 1000 + off : NaN),
     };
@@ -642,6 +666,7 @@ export const openBackbeat: OpenView = (root, me) => {
     tempo: (by) => `${by} set the tempo to ${stage.bpm}.`,
     playing: (by) => `${by} ${stage.playing ? 'started' : 'stopped'} the band.`,
     load: (by) => `${by} loaded a code.`,
+    style: (by) => `${by} switched to ${styleOf(band.style).name}.`,
   };
 
   return {
@@ -680,6 +705,10 @@ export const openBackbeat: OpenView = (root, me) => {
       m.stage.slots.forEach((x, i) => {
         if (x.mode !== band.slots[i].mode || x.sound !== band.slots[i].sound) player?.press(i, false);
       });
+      if (m.stage.style !== band.style) {
+        player?.releaseAll(); // a held sound of the old style stops
+        down.clear();
+      }
       band = online ? withMySolo(m.stage) : m.stage;
       stage = current();
       claims = m.claims;

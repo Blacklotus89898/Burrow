@@ -19,5 +19,5 @@ export function surprise(base: Stage, rand: () => number = Math.random): Stage {
   const where = shuffle(base.slots.map((_, i) => i), rand);
   const slots = base.slots.map((x) => ({ ...x, sound: null as string | null, on: true, mute: false, solo: false, mode: 'loop' as const }));
   picked.forEach((s, k) => (slots[where[k]].sound = s.id));
-  return { bpm: base.bpm, playing: base.playing, slots };
+  return { style: base.style, bpm: base.bpm, playing: base.playing, slots };
 }

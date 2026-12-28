@@ -1,3 +1,5 @@
+import type { StyleId } from './styles/index.ts';
+
 /** Beats in a bar (4/4). */
 export const BEATS = 4;
 /** Every loop is this many bars long. */
@@ -9,8 +11,11 @@ export function clockAt(prev: Clock | null, cur: Clock, now: number): Clock {
 
 export const TEMPO = { min: 70, max: 140, start: 100 } as const;
 
-/** When bar 0 starts and how fast it goes. Seconds on whatever clock the caller uses. */
-export type Clock = { start: number; bpm: number };
+/** When bar 0 starts, how fast it goes and which style plays (absent: Dusk). Seconds on whatever clock the caller uses. */
+export type Clock = { start: number; bpm: number; style?: StyleId };
+
+/** What a clock needs rendered: its style at its tempo. */
+export const clockKey = (c: Clock): string => `${c.style ?? 'dusk'}@${c.bpm}`;
 
 const EPSILON = 1e-9; // float error at a bar boundary must not round down
 

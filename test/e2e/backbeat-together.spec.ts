@@ -140,8 +140,62 @@ test('Surprise fills free characters with a random band and leaves a friend\'s c
 
   await bob.getByRole('button', { name: 'Surprise' }).click();
   await expect.poll(async () => (await bb(ana, 'stage')).slots.filter((x: { sound: string | null }) => x.sound).length).toBeGreaterThanOrEqual(4);
+  // Surprise is several changes: wait until both pages have all of them.
+  await expect.poll(async () => JSON.stringify(await bb(ana, 'stage')) === JSON.stringify(await bb(bob, 'stage'))).toBe(true);
   const s = await bb(ana, 'stage');
   expect(s.slots[0].sound).toBe('c1');
   expect(s.bpm).toBe(bpm);
-  expect(s).toEqual(await bb(bob, 'stage'));
+});
+
+type Seg = { kind: string; key?: string; at: number };
+/** Room times of the loops a page booked in a style. */
+const loopsIn = async (p: Page, key: string) => {
+  const b = (await bb(p, 'booked')) as Seg[];
+  return Promise.all(b.filter((x) => x.kind === 'loop' && x.key === key).map((x) => bb(p, 'roomTime', x.at) as Promise<number>));
+};
+const clockStart = async (p: Page) => bb(p, 'roomTime', ((await bb(p, 'clock')) as { start: number }).start) as Promise<number>;
+
+test('Ana switches the style: both pages play it from the same bar, with its names', async ({ browser }) => {
+  const ana = await visit(browser);
+  const bo = await visit(browser);
+  await far(bo);
+  await inBackbeat(ana, 'Ana');
+  await inBackbeat(bo, 'Bob');
+  await ana.keyboard.press('1');
+  await ana.locator('[data-sound="b1"]').click();
+  await ana.locator('.bb-style').selectOption('lofi');
+  await expect(bo.locator('.bb-say')).toContainText('Ana switched to Lo-fi.');
+  for (const p of [ana, bo]) {
+    await expect(p.locator('.bb-style')).toHaveValue('lofi');
+    await expect(p.locator('.bb-tempo')).toHaveValue('80');
+    await expect(p.locator('[data-sound="b1"]')).toHaveText('Pillow');
+    await expect(p.locator('[data-slot="0"] .bb-name')).toHaveText('Pillow');
+    await expect.poll(async () => (await bb(p, 'clock'))?.style, { timeout: 6000 }).toBe('lofi');
+  }
+  expect(Math.abs((await clockStart(ana)) - (await clockStart(bo)))).toBeLessThan(0.02);
+  await expect.poll(async () => (await loopsIn(bo, 'lofi@80')).length, { timeout: 8000 }).toBeGreaterThan(0);
+  await expect.poll(async () => (await loopsIn(ana, 'lofi@80')).length).toBeGreaterThan(0);
+  const [a] = await loopsIn(ana, 'lofi@80');
+  const [b] = await loopsIn(bo, 'lofi@80');
+  expect(Math.abs(a - b)).toBeLessThan(0.02);
+  expect(Math.abs(a - (await clockStart(ana)))).toBeLessThan(0.02); // the switch bar is the first Lo-fi bar
+});
+
+test('a page that comes in between a switch and its bar plays the new style from that bar, and Dusk only before it', async ({ browser }) => {
+  const ana = await visit(browser);
+  const bo = await visit(browser);
+  await inBackbeat(ana, 'Ana');
+  await ana.keyboard.press('1');
+  await ana.locator('[data-sound="b1"]').click();
+  await join_(bo, 'Bob');
+  await ana.locator('.bb-style').selectOption('lofi');
+  await bo.getByRole('button', { name: 'Play Backbeat' }).click();
+  await bo.locator('.bb-start').click();
+  await expect(bo.locator('.bb-start')).toBeHidden({ timeout: 8000 });
+  await expect.poll(async () => (await bb(bo, 'clock'))?.style, { timeout: 8000 }).toBe('lofi');
+  const from = await clockStart(ana);
+  expect(Math.abs((await clockStart(bo)) - from)).toBeLessThan(0.02);
+  await expect.poll(async () => (await loopsIn(bo, 'lofi@80')).length, { timeout: 8000 }).toBeGreaterThan(0);
+  for (const t of await loopsIn(bo, 'lofi@80')) expect(t).toBeGreaterThan(from - 0.02);
+  for (const t of await loopsIn(bo, 'dusk@100')) expect(t).toBeLessThan(from - 0.02);
 });

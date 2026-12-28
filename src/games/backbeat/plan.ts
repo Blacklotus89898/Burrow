@@ -1,4 +1,4 @@
-import { barLength, barStart, beatLength, beatStart, chordAtBeat, type Clock, clockAt, LOOP_BARS, nextBar, nextBeat } from './beat.ts';
+import { barLength, barStart, beatLength, beatStart, chordAtBeat, type Clock, clockAt, clockKey, LOOP_BARS, nextBar, nextBeat } from './beat.ts';
 import { MIX_BARS } from './round.ts';
 import { audible, playable, type Stage } from './stage.ts';
 
@@ -110,13 +110,13 @@ const SLACK = 0.05;
 
 /** The same clock, perhaps moved a little by a new clock offset: beat numbers still count the same. */
 export function sameClock(a: Clock | null, b: Clock): boolean {
-  return !!a && a.bpm === b.bpm && Math.abs(a.start - b.start) < SLACK;
+  return !!a && clockKey(a) === clockKey(b) && Math.abs(a.start - b.start) < SLACK;
 }
 
 /**
  * plan() across a tempo handover, remembering what is booked by time rather than bar number:
  * the old clock's bars play until the new clock starts, then only the new clock's. A clock
- * whose sounds are not ready (bpm) is skipped; its bars are never played late.
+ * whose sounds are not ready (its style at its tempo) is skipped; its bars are never played late.
  */
 export function planOn(
   old: Clock | null,
@@ -125,13 +125,13 @@ export function planOn(
   bookedUntil: number,
   now: number,
   held: Held,
-  ready: (bpm: number) => boolean,
+  ready: (c: Clock) => boolean,
   playFrom = -Infinity,
-): { segments: (Segment & { bpm: number })[]; bookedUntil: number } {
-  const segments: (Segment & { bpm: number })[] = [];
+): { segments: (Segment & { key: string })[]; bookedUntil: number } {
+  const segments: (Segment & { key: string })[] = [];
   let until = bookedUntil;
   for (const c of old && now < cur.start ? [old, cur] : [cur]) {
-    if (!ready(c.bpm)) continue;
+    if (!ready(c)) continue;
     const booked = Number.isFinite(until) ? nextBar(c, until + SLACK) - 1 : -Infinity;
     const r = plan(c, s, booked, now, held, playFrom);
     let last = r.booked;
@@ -140,9 +140,13 @@ export function planOn(
       const end = nextBar(old, cur.start - SLACK) - 1; // the old clock's last bar
       segs = segs.filter((x) => x.bar <= end);
       last = Math.min(last, end);
+    } else if (c === cur && old && now < cur.start) {
+      // Before its start the old clock plays: a slower new clock's bar -1 can fall between the old bars.
+      segs = segs.filter((x) => x.bar >= 0);
+      if (last < 0) last = -Infinity;
     }
     if (Number.isFinite(last)) until = Math.max(until, barStart(c, last));
-    segments.push(...segs.map((x) => ({ ...x, bpm: c.bpm })));
+    segments.push(...segs.map((x) => ({ ...x, key: clockKey(c) })));
   }
   return { segments, bookedUntil: until };
 }
