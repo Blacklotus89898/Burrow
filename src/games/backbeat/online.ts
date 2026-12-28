@@ -5,6 +5,8 @@ import { decode, type Stage, newStage, SLOTS } from './stage.ts';
 export const MARGIN = 0.2;
 /** A tempo change waits longer: every page re-renders its sounds at the new tempo first. */
 export const TEMPO_MARGIN = 1;
+/** A style switch waits longer: every page renders the new style first. */
+export const STYLE_MARGIN = 2;
 
 /** Who holds each character; null = free. */
 export type Claims = (string | null)[];
@@ -17,7 +19,7 @@ export function newOnline(now: number): Online {
 }
 
 const SLOT_MSGS = new Set(['put', 'toggle', 'mute', 'solo', 'mode', 'move']);
-const OPEN_MSGS = new Set(['tempo', 'playing', 'load']);
+const OPEN_MSGS = new Set(['tempo', 'playing', 'load', 'style']);
 
 /** The character a message is about, or null for one about the whole stage. */
 export function slotOf(m: unknown): number | null {
@@ -50,7 +52,7 @@ export function letGo(o: Online, name: string, slot?: number): void {
   o.claims = o.claims.map((c, i) => (c === name && (slot === undefined || slot === i) ? null : c));
 }
 
-/** Loads a code into free characters and the player's own; others keep theirs. Not the tempo. */
+/** Loads a code into free characters and the player's own; others keep theirs. Not the tempo or style. */
 export function loadShared(o: Online, name: string, code: string): boolean {
   const loaded = decode(code);
   if (!loaded) return false;
@@ -71,9 +73,9 @@ export function pressAt(old: Clock | null, cur: Clock, now: number): number {
   return beatStart(c, nextBeat(c, now + MARGIN));
 }
 
-/** The clock for a new tempo: it starts on a bar line of the old one, TEMPO_MARGIN ahead. */
-export function retime(c: Clock, bpm: number, now: number): Clock {
-  return { start: barStart(c, nextBar(c, now + TEMPO_MARGIN)), bpm };
+/** The clock for a new tempo or style: it starts on a bar line of the old one, margin ahead. */
+export function retime(c: Clock, bpm: number, now: number, margin = TEMPO_MARGIN, style = c.style): Clock {
+  return { start: barStart(c, nextBar(c, now + margin)), bpm, ...(style && { style }) };
 }
 
 /** Start or stop lands on the first bar line at least MARGIN ahead, on the tempo playing then. */

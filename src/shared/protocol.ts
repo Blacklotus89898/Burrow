@@ -1,7 +1,7 @@
 import { type GameId, GAMES } from './room.ts';
 
 /** Raise this when messages or rules change, so old pages are asked to reload. */
-export const PROTOCOL = 6;
+export const PROTOCOL = 7;
 const MAX_MESSAGE = 4096;
 
 export type JoinMsg = { t: 'join'; v: number; name: string; password: string; key?: string };

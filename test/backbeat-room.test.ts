@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { MARGIN, TEMPO_MARGIN } from '../src/games/backbeat/online.ts';
+import { MARGIN, STYLE_MARGIN, TEMPO_MARGIN } from '../src/games/backbeat/online.ts';
 import { BackbeatRoom } from '../src/games/backbeat/room.ts';
 import { encode, newStage } from '../src/games/backbeat/stage.ts';
 
@@ -351,5 +351,96 @@ describe('compare rounds', () => {
     room.join('B', () => {});
     room.input('A', { t: 'round', minutes: 2 });
     expect(lastRound(got).ends).toBe(6);
+  });
+});
+
+describe('styles', () => {
+  test('a style switch starts on the first bar at least 2 s ahead, with the style\'s tempo', () => {
+    const { time, room, last } = setup();
+    time.now = 101.3;
+    expect(room.input('A', { t: 'style', style: 'lofi' })).toBe(true);
+    const s = last('B');
+    expect(s.stage).toMatchObject({ style: 'lofi', bpm: 80 });
+    expect(s.clock).toMatchObject({ style: 'lofi', bpm: 80 });
+    expect(s.oldClock).toEqual({ start: 100, bpm: 100 });
+    expect(STYLE_MARGIN).toBe(2);
+    expect(s.clock.start).toBeGreaterThanOrEqual(101.3 + STYLE_MARGIN);
+    const bars = (s.clock.start - 100) / 2.4;
+    expect(bars).toBeCloseTo(Math.round(bars), 9);
+    expect(s.clock.start - 2.4).toBeLessThan(101.3 + STYLE_MARGIN); // the first such bar
+  });
+
+  test('the switch is told to everyone with did style and who did it', () => {
+    const { room, last } = setup();
+    room.input('B', { t: 'style', style: 'lofi' });
+    for (const n of ['A', 'B'] as const) expect(last(n)).toMatchObject({ by: 'B', did: 'style' });
+  });
+
+  test('two switches before the first starts: the second replaces it, the old clock stays the one playing', () => {
+    const { time, room, last } = setup();
+    time.now = 100.5;
+    room.input('A', { t: 'style', style: 'lofi' });
+    time.now = 101;
+    room.input('B', { t: 'style', style: 'dusk' });
+    const s = last('A');
+    expect(s.oldClock).toEqual({ start: 100, bpm: 100 });
+    expect(s.clock).toMatchObject({ style: 'dusk', bpm: 100 });
+    expect(s.stage).toMatchObject({ style: 'dusk', bpm: 100 });
+  });
+
+  test('loading a code takes its tempo and style; a bb2 code makes the band Dusk', () => {
+    const { room, last } = setup();
+    const lo = { ...newStage(), style: 'lofi' as const, bpm: 85 };
+    room.input('A', { t: 'load', code: encode(lo) });
+    expect(last('B').stage).toMatchObject({ style: 'lofi', bpm: 85 });
+    expect(last('B').clock).toMatchObject({ style: 'lofi', bpm: 85 });
+    const old = encode({ ...newStage(), bpm: 120 }).replace('bb3-d-120-', 'bb2-120-');
+    room.input('B', { t: 'load', code: old });
+    expect(last('A').stage).toMatchObject({ style: 'dusk', bpm: 120 });
+    expect(last('A').clock).toMatchObject({ style: 'dusk', bpm: 120 });
+  });
+
+  test('a style message during a compare round changes nothing and returns true', () => {
+    const { room, last, got } = setup();
+    room.input('A', { t: 'round', minutes: 2 });
+    expect(room.input('B', { t: 'style', style: 'lofi' })).toBe(true);
+    expect(last('A').stage.style).toBe('dusk');
+    const r = got.B.filter((m) => m.t === 'round').at(-1);
+    expect(r.mine.style).toBe('dusk');
+  });
+
+  test('a round\'s private stages take the band\'s style and tempo', () => {
+    const { room, got } = setup();
+    room.input('A', { t: 'style', style: 'lofi' });
+    room.input('A', { t: 'round', minutes: 2 });
+    const r = got.B.filter((m) => m.t === 'round').at(-1);
+    expect(r.mine).toMatchObject({ style: 'lofi', bpm: 80 });
+  });
+
+  test('a style switch lets go of held characters', () => {
+    const { room, got } = setup();
+    room.input('A', { t: 'press', slot: 3, down: true });
+    room.input('B', { t: 'style', style: 'lofi' });
+    expect(pressesOf(got.B, 3).at(-1)).toMatchObject({ down: false });
+    const n = pressesOf(got.B, 3).length;
+    room.input('A', { t: 'press', slot: 3, down: false }); // already let go: no second release
+    expect(pressesOf(got.B, 3).length).toBe(n);
+  });
+
+  test('a tempo change while a switch waits still gives the new style its 2 s', () => {
+    const { time, room, last } = setup();
+    time.now = 100.1;
+    room.input('A', { t: 'style', style: 'lofi' }); // waits for 102.4
+    time.now = 101.3;
+    room.input('B', { t: 'tempo', bpm: 90 });
+    const s = last('A');
+    expect(s.clock).toMatchObject({ style: 'lofi', bpm: 90 });
+    expect(s.clock.start).toBeGreaterThanOrEqual(101.3 + STYLE_MARGIN);
+  });
+
+  test('a switch to the style already playing changes nothing', () => {
+    const { room, last } = setup();
+    room.input('A', { t: 'style', style: 'dusk' });
+    expect(last('B').clock).toEqual({ start: 100, bpm: 100 });
   });
 });
