@@ -362,7 +362,7 @@ body.out #game {
   grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 240px;
   gap: 12px;
   padding: 44px 14px 12px;
-  background: radial-gradient(ellipse at 50% 30%, #2a2547, #12111f 70%);
+  background: radial-gradient(ellipse at 50% 30%, var(--tint, #2a2547), #12111f 70%);
   user-select: none;
 }
 .bb-stage {

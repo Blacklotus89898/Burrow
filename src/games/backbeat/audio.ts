@@ -38,9 +38,9 @@ export class Player {
   private clock: Clock | null = null;
   private oldClock: Clock | null = null; // heard until the new tempo's first bar
   private rendered = new Map<string, Map<string, AudioBuffer>>(); // loop sounds by clockKey (style@bpm)
-  private rendering: string | null = null;
+  private rendering = new Set<string>();
   private hits = new Map<StyleId, Map<string, AudioBuffer>>(); // hit sounds by style
-  private renderingHits: StyleId | null = null;
+  private renderingHits = new Set<StyleId>();
   private hitClock: Clock | null = null;
   private presses = newPresses();
   private remote = new Map<number, Remote>();
@@ -198,7 +198,9 @@ export class Player {
   private tick(stage: Stage): void {
     const cur = this.clock;
     if (!cur) return;
-    this.render(cur);
+    const playingNow = clockAt(this.oldClock, cur, this.ctx.currentTime);
+    this.render(playingNow); // the one playing first: a page that comes in while a switch waits
+    if (playingNow !== cur) this.render(cur);
     const now = this.ctx.currentTime;
     this.place(this.getStage(now));
     for (const [slot, g] of this.remoteGates)
@@ -271,8 +273,8 @@ export class Player {
   private render(c: Clock): void {
     const style = c.style ?? 'dusk';
     const inUse = () => [this.clock, this.oldClock].filter((x): x is Clock => !!x);
-    if (!this.hits.has(style) && this.renderingHits !== style) {
-      this.renderingHits = style;
+    if (!this.hits.has(style) && !this.renderingHits.has(style)) {
+      this.renderingHits.add(style);
       renderHits(style, this.ctx.sampleRate)
         .then((b) => {
           this.hits.set(style, b);
@@ -280,13 +282,11 @@ export class Player {
           for (const k of this.hits.keys()) if (!styles.has(k)) this.hits.delete(k);
         })
         .catch(() => {}) // tried again on the next tick
-        .finally(() => {
-          if (this.renderingHits === style) this.renderingHits = null;
-        });
+        .finally(() => this.renderingHits.delete(style));
     }
     const key = clockKey(c);
-    if (this.rendered.has(key) || this.rendering === key) return;
-    this.rendering = key;
+    if (this.rendered.has(key) || this.rendering.has(key)) return;
+    this.rendering.add(key);
     renderAll(style, c.bpm, this.ctx.sampleRate)
       .then((b) => {
         this.rendered.set(key, b);
@@ -294,8 +294,6 @@ export class Player {
         for (const k of this.rendered.keys()) if (!keys.has(k)) this.rendered.delete(k);
       })
       .catch(() => {}) // tried again on the next tick
-      .finally(() => {
-        if (this.rendering === key) this.rendering = null;
-      });
+      .finally(() => this.rendering.delete(key));
   }
 }

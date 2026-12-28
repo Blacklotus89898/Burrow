@@ -302,3 +302,33 @@ test('a poster that never answers is taken away with a note', async ({ page }) =
   await expect(button).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('.bb-say')).toContainText('Bashboard did not answer');
 });
+
+test("every style's loops are heard and do not clip, near Dusk's loudness", async ({ page }) => {
+  const peaks = (style: string) => page.evaluate((s) => (window as any).backbeat.peaks(s), style) as Promise<Record<string, number>>;
+  const ids: string[] = await page.evaluate(() => (window as any).backbeat.styles());
+  expect(ids).toContain('lofi');
+  const dusk = await peaks('dusk');
+  const loudest = (p: Record<string, number>, role: string) => Math.max(...Object.entries(p).filter(([id]) => id[0] === role).map(([, v]) => v));
+  for (const id of ids) {
+    const p = await peaks(id);
+    for (const [sound, v] of Object.entries(p)) {
+      expect(v, `${id} ${sound}`).toBeGreaterThan(0.05);
+      expect(v, `${id} ${sound}`).toBeLessThanOrEqual(1);
+    }
+    for (const role of 'blcv') {
+      const r = loudest(p, role) / loudest(dusk, role);
+      expect(r, `${id} ${role}`).toBeGreaterThanOrEqual(0.5);
+      expect(r, `${id} ${role}`).toBeLessThanOrEqual(2);
+    }
+  }
+});
+
+test('the Style menu switches the stage and its tempo, and the code remembers it', async ({ page }) => {
+  await page.mouse.click(640, 360);
+  await expect.poll(() => page.evaluate(() => (window as any).backbeat?.time())).toBeGreaterThan(0);
+  await page.locator('.bb-style').selectOption('lofi');
+  await expect.poll(async () => (await stage(page)).style).toBe('lofi');
+  expect((await stage(page)).bpm).toBe(80);
+  await expect(page.locator('.bb-code')).toHaveValue(/^bb3-l-80-/);
+  await expect(page.locator('[data-sound="v1"]')).toHaveText('Doo');
+});

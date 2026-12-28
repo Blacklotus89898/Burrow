@@ -155,6 +155,23 @@ describe('planOn', () => {
     expect(r.segments.map((x) => [x.at, x.key])).toEqual([[10, 'lofi@120']]);
   });
 
+  test('a slower new clock books none of its bars before its start, even one between the old bars', () => {
+    const s = one();
+    const old = { start: 0, bpm: 100 }; // 2.4 s bars: 0, 2.4, 4.8, 7.2
+    const cur = { start: 7.2, bpm: 80, style: 'lofi' as const }; // 3 s bars; bar -1 would be at 4.2
+    let r = planOn(old, cur, s, -Infinity, 2.35, new Set(), () => true);
+    const all = [...r.segments];
+    for (const now of [4.15, 4.75, 7.15]) {
+      r = planOn(old, cur, s, r.bookedUntil, now, new Set(), () => true);
+      all.push(...r.segments);
+    }
+    expect(all.map((x) => [x.at, x.key])).toEqual([
+      [2.4, 'dusk@100'],
+      [4.8, 'dusk@100'],
+      [7.2, 'lofi@80'],
+    ]);
+  });
+
   test('segments carry the key of the clock they were booked on', () => {
     const s = one();
     const old = { start: 0, bpm: 100 };

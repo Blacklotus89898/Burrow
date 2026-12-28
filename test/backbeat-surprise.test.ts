@@ -37,3 +37,8 @@ test('a surprise keeps the tempo, play/stop and where each character stands, and
 test('two surprises differ', () => {
   expect(encode(surprise(newStage(), seeded(1)))).not.toBe(encode(surprise(newStage(), seeded(2))));
 });
+
+test('Surprise keeps the style and its tempo', () => {
+  const base = { ...newStage(), style: 'lofi' as const, bpm: 85 };
+  expect(surprise(base)).toMatchObject({ style: 'lofi', bpm: 85 });
+});

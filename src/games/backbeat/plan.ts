@@ -140,6 +140,10 @@ export function planOn(
       const end = nextBar(old, cur.start - SLACK) - 1; // the old clock's last bar
       segs = segs.filter((x) => x.bar <= end);
       last = Math.min(last, end);
+    } else if (c === cur && old && now < cur.start) {
+      // Before its start the old clock plays: a slower new clock's bar -1 can fall between the old bars.
+      segs = segs.filter((x) => x.bar >= 0);
+      if (last < 0) last = -Infinity;
     }
     if (Number.isFinite(last)) until = Math.max(until, barStart(c, last));
     segments.push(...segs.map((x) => ({ ...x, key: clockKey(c) })));
