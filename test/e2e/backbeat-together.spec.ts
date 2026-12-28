@@ -127,3 +127,21 @@ test('a quiet stage stays connected, such as while watching Mix & Bash', async (
   await ana.waitForTimeout(12000); // the page counts 5 s of silence as a lost connection
   expect(sockets).toBe(1);
 });
+
+test('Surprise fills free characters with a random band and leaves a friend\'s character alone', async ({ browser }) => {
+  const ana = await visit(browser);
+  const bob = await visit(browser);
+  await inBackbeat(ana, 'Ana');
+  await inBackbeat(bob, 'Bob');
+  await ana.keyboard.press('1');
+  await ana.locator('[data-sound="c1"]').click(); // Ana's now
+  await expect.poll(async () => (await bb(bob, 'claims'))[0]).toBe('Ana');
+  const bpm = (await bb(bob, 'stage')).bpm;
+
+  await bob.getByRole('button', { name: 'Surprise' }).click();
+  await expect.poll(async () => (await bb(ana, 'stage')).slots.filter((x: { sound: string | null }) => x.sound).length).toBeGreaterThanOrEqual(4);
+  const s = await bb(ana, 'stage');
+  expect(s.slots[0].sound).toBe('c1');
+  expect(s.bpm).toBe(bpm);
+  expect(s).toEqual(await bb(bob, 'stage'));
+});
