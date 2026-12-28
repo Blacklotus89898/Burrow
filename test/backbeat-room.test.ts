@@ -668,6 +668,38 @@ describe('combos', () => {
     expect(last('A').bonus ?? null).toBeNull();
   });
 
+  /** Every bonus the room told A about sits on a loop line of the clock it plays on. */
+  const onLoopLines = (got: Record<string, any[]>) => {
+    for (const m of got.A.filter((x) => x.t === 'stage' && x.bonus)) {
+      const c = m.clock.start <= m.bonus.at + 1e-6 ? m.clock : m.oldClock;
+      const loop = (2 * 4 * 60) / c.bpm;
+      const k = (m.bonus.at - c.start) / loop;
+      expect(Math.abs(k - Math.round(k))).toBeLessThan(1e-6);
+    }
+  };
+
+  test('no bonus is booked on the old clock while a tempo change waits', () => {
+    const { time, room, got } = setup();
+    room.step();
+    putAll(room, 'A', NIGHT);
+    go(time, room, 104);
+    room.input('B', { t: 'tempo', bpm: 120 }); // new clock from 107.2; old loop line 104.8 comes first
+    go(time, room, 125);
+    onLoopLines(got);
+    expect(got.A.some((m) => m.t === 'stage' && m.bonus)).toBe(true);
+  });
+
+  test('a Switch moves a waiting bonus to the new loop lines', () => {
+    const { time, room, got } = setup();
+    room.step();
+    putAll(room, 'A', NIGHT);
+    go(time, room, 105); // booked for 109.6
+    room.input('B', { t: 'switch', to: 'chorus' });
+    go(time, room, 125);
+    onLoopLines(got);
+    expect(got.A.some((m) => m.t === 'stage' && m.bonus && m.clock.part === 'chorus')).toBe(true);
+  });
+
   test('starting a round cancels the band waiting bonus', () => {
     const { time, room, last } = setup();
     room.step();

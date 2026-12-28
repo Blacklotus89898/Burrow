@@ -12,6 +12,9 @@ const ROOM_SECONDS = 1.8;
 const GLIDE = 0.05; // s: how fast a moved character's sound follows
 const SLACK = 0.05; // s: as in planOn, a clock moved this little is the same clock
 
+/** The same bonus: a re-sync moves its start a little, but a bonus starts on a bar line. */
+export const sameBonus = (a: { id: string; at: number } | null, b: { id: string; at: number }): boolean => !!a && a.id === b.id && Math.abs(a.at - b.at) < SLACK;
+
 /** A combo's bonus as this page plays it: audio times, and the clock key of each bar booked. */
 export type PlayedBonus = { id: string; at: number; until: number; keys: string[] };
 
@@ -177,7 +180,7 @@ export class Player {
   /** The room's bonus on the audio clock, or null. Its 4 bars play from `at`, each in the part
    *  playing then; bars of another style or tempo, or after the band stops, are not played. */
   bonus(b: { id: string; at: number } | null): void {
-    if (b && this.bonusAt && b.id === this.bonusAt.id && Math.abs(b.at - this.bonusAt.at) < 0.01) return;
+    if (b && sameBonus(this.bonusAt, b)) return;
     if (!b) {
       if (this.bonusAt) this.cutBonus();
       this.bonusAt = null;

@@ -149,9 +149,11 @@ export class BackbeatRoom implements Room {
     const playing = clockAt(this.o.oldClock, this.o.clock, now);
     if (!this.round) {
       const had = this.watch.bonus(now) !== null;
-      if (this.watch.step(this.o.stage, playing, now) || (had && !this.watch.bonus(now))) this.tellAll();
+      // While a new clock waits, the old one's loop lines book nothing: a bonus starts on the new clock.
+      const waits = this.o.clock.start > now;
+      if ((!waits && this.watch.step(this.o.stage, playing, now)) || (had && !this.watch.bonus(now))) this.tellAll();
     } else {
-      if (this.round.phase === 'build')
+      if (this.round.phase === 'build' && this.o.clock.start <= now)
         for (const [name, w] of this.builds) if (w.step(this.round.stages.get(name)!, playing, now)) this.sends.get(name)?.(this.roundMsg(name));
       const phase = this.round.phase;
       const r = stepRound(this.round, now, playing, [...this.sends.keys()]);
@@ -327,6 +329,7 @@ export class BackbeatRoom implements Room {
       this.o.oldClock = cur;
       this.o.clock = end !== null && end >= now + TEMPO_MARGIN ? { ...rest, start: end, ...chorus } : retime(cur, cur.bpm, now, TEMPO_MARGIN, cur.style, part);
     }
+    this.watch.cancel(this.o.clock.start, Infinity); // a bonus waiting past the switch is booked again on the new loop lines
     this.tellAll({ by: name, did: 'switch' });
     return true;
   }
