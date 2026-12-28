@@ -1,4 +1,4 @@
-import { chordAt, every, hiss, hz, kick, type Kit, lowpass, sing, tone } from '../kit.ts';
+import { chordAt, every, hiss, hz, kick, type Kit, lead, lowpass, sing, tone } from '../kit.ts';
 import type { Style } from './index.ts';
 
 /** Funk: tight and busy, E9 E9 A9 E9 (3rd, 7th and 9th of each), syncopated 16ths. */
@@ -153,6 +153,9 @@ const E9 = [56, 62, 66]; // G# D F#
 const A9 = [61, 67, 71]; // C# G B
 const B9 = [63, 69, 73]; // D# A C#
 
+/** The combos' bonus voice: chord tones, so one tune fits the verse and the chorus. */
+const blare = (notes: number[][]) => lead(notes, (k, n, at, len) => brass(k, n, at, 0.12, len));
+
 export const funk: Style = {
   id: 'funk',
   name: 'Funk',
@@ -199,8 +202,8 @@ export const funk: Style = {
   loops,
   hits,
   combos: [
-    { id: 'funk-1', name: 'Block Party', hint: 'A stomp, the slap bass, the horns and a woo', sounds: ['b1', 'l1', 'c3', 'v3'], bonus: { verse: () => {}, chorus: () => {} } },
-    { id: 'funk-2', name: 'Heat Wave', hint: 'The wah bass, the clav and some soul', sounds: ['l4', 'c4', 'v4'], bonus: { verse: () => {}, chorus: () => {} } },
-    { id: 'funk-3', name: 'Sunday Best', hint: 'A crack on the snare, a rising chord and the gospel singers', sounds: ['b2', 'c5', 'v5'], bonus: { verse: () => {}, chorus: () => {} } },
+    { id: 'funk-1', name: 'Block Party', hint: 'A stomp, the slap bass, the horns and a woo', sounds: ['b1', 'l1', 'c3', 'v3'], bonus: blare([[0, 3, 1], [2, 3, 1], [3, 4, 2], [6, 3, 1], [10, 2, 2], [12, 3, 1], [16, 4, 1], [18, 4, 1], [19, 5, 2], [22, 4, 1], [26, 3, 4]]) },
+    { id: 'funk-2', name: 'Heat Wave', hint: 'The wah bass, the clav and some soul', sounds: ['l4', 'c4', 'v4'], bonus: blare([[0, 2, 3], [4, 3, 2], [7, 4, 3], [12, 3, 2], [16, 2, 3], [20, 4, 2], [23, 5, 3], [28, 4, 2]]) },
+    { id: 'funk-3', name: 'Sunday Best', hint: 'A crack on the snare, a rising chord and the gospel singers', sounds: ['b2', 'c5', 'v5'], bonus: blare([[0, 1, 4], [4, 2, 4], [8, 3, 4], [12, 4, 4], [16, 5, 8], [24, 4, 8]]) },
   ],
 };

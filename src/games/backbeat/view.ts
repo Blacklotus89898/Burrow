@@ -9,7 +9,7 @@ import { ROLES, type Role, SOUNDS, soundById } from './sounds.ts';
 import { audible, decode, encode, MODES, newStage, SLOTS, type Stage, type StageMsg } from './stage.ts';
 import { soundName, STYLE_IDS, type StyleId, styleOf } from './styles/index.ts';
 import { surprise } from './surprise.ts';
-import { renderAll, renderHits } from './synth.ts';
+import { renderAll, renderBonus, renderHits } from './synth.ts';
 import { audioTime, offset, type Sample } from './sync.ts';
 import { visualMsg } from './visuals.ts';
 
@@ -684,6 +684,17 @@ export const openBackbeat: OpenView = (root, me) => {
           let peak = 0;
           for (let ch = 0; ch < b.numberOfChannels; ch++) for (const v of b.getChannelData(ch)) peak = Math.max(peak, Math.abs(v));
           out[sound] = peak;
+        }
+        return out;
+      },
+      /** The loudest sample of each combo's bonus tune of a style at its own tempo, for the level tests. */
+      bonusPeaks: async (id: StyleId, part: Part = 'verse') => {
+        const tunes = await renderBonus(id, styleOf(id).tempo, 44100, part);
+        const out: Record<string, number> = {};
+        for (const [combo, b] of tunes) {
+          let peak = 0;
+          for (let ch = 0; ch < b.numberOfChannels; ch++) for (const v of b.getChannelData(ch)) peak = Math.max(peak, Math.abs(v));
+          out[combo] = peak;
         }
         return out;
       },

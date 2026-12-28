@@ -413,3 +413,20 @@ test('Drop and Switch buttons and keys', async ({ page }) => {
   await expect.poll(async () => ((await bbe(page, 'drops')) as unknown[]).length).toBe(1);
   await expect(page.locator('.bb-keys')).toContainText('drop');
 });
+
+test('every combo has a bonus tune in both parts, near the Dusk Voices loudness', async ({ page }) => {
+  const call = (f: string, ...a: unknown[]) => page.evaluate(([f, a]) => (window as any).backbeat[f as string](...(a as unknown[])), [f, a] as const) as Promise<Record<string, number>>;
+  const dusk = await call('peaks', 'dusk');
+  const voices = Math.max(...Object.entries(dusk).filter(([id]) => id[0] === 'v').map(([, v]) => v));
+  for (const style of ['dusk', 'lofi', 'funk', 'chip'])
+    for (const part of ['verse', 'chorus']) {
+      const p = await call('bonusPeaks', style, part);
+      expect(Object.keys(p).sort()).toEqual([1, 2, 3].map((n) => `${style}-${n}`));
+      for (const [id, v] of Object.entries(p)) {
+        expect(v, `${id} ${part}`).toBeGreaterThan(0.05);
+        expect(v, `${id} ${part}`).toBeLessThanOrEqual(1);
+        expect(v / voices, `${id} ${part}`).toBeGreaterThanOrEqual(0.5);
+        expect(v / voices, `${id} ${part}`).toBeLessThanOrEqual(2);
+      }
+    }
+});

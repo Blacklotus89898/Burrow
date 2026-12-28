@@ -1,4 +1,4 @@
-import { every, hiss, hz, kick, type Kit, lowpass, sing, tone, chordAt } from "../kit.ts";
+import { every, hiss, hz, kick, type Kit, lead, lowpass, sing, tone, chordAt } from "../kit.ts";
 import type { Style } from "./index.ts";
 
 /** Dusk: the first style. A minor over Am F C G, half a bar each. */
@@ -363,6 +363,9 @@ const hits: Style["hits"] = {
   v5: (k, c) => k.chords[c].forEach((n) => sing(k, n, 0, 0.6, "ah", 0.3)),
 };
 
+/** The combos' bonus voice: chord tones, so one tune fits the verse and the chorus. */
+const ah = (notes: number[][]) => lead(notes, (k, n, at, len) => sing(k, n, at, len, "ah", 0.9));
+
 export const dusk: Style = {
   id: "dusk",
   name: "Dusk",
@@ -432,8 +435,8 @@ export const dusk: Style = {
   loops,
   hits,
   combos: [
-    { id: "dusk-1", name: "Night Shift", hint: "A walking bass under a hum, on the plainest beat", sounds: ["b1", "l3", "v4"], bonus: { verse: () => {}, chorus: () => {} } },
-    { id: "dusk-2", name: "Campfire", hint: "Plucked chords, the lowest bass and two kinds of singing", sounds: ["c2", "l1", "v1", "v5"], bonus: { verse: () => {}, chorus: () => {} } },
-    { id: "dusk-3", name: "Porch Light", hint: "Claps, the organ and a shout", sounds: ["b4", "c3", "v3"], bonus: { verse: () => {}, chorus: () => {} } },
+    { id: "dusk-1", name: "Night Shift", hint: "A walking bass under a hum, on the plainest beat", sounds: ["b1", "l3", "v4"], bonus: ah([[0, 2, 6], [6, 3, 2], [8, 4, 8], [16, 3, 4], [20, 2, 4], [24, 1, 8]]) },
+    { id: "dusk-2", name: "Campfire", hint: "Plucked chords, the lowest bass and two kinds of singing", sounds: ["c2", "l1", "v1", "v5"], bonus: ah([[0, 3, 4], [4, 2, 4], [8, 1, 4], [12, 2, 4], [16, 3, 8], [24, 5, 8]]) },
+    { id: "dusk-3", name: "Porch Light", hint: "Claps, the organ and a shout", sounds: ["b4", "c3", "v3"], bonus: ah([[2, 1, 2], [4, 2, 2], [6, 3, 4], [12, 2, 2], [14, 3, 2], [18, 4, 6], [26, 3, 6]]) },
   ],
 };
