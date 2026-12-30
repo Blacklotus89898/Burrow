@@ -112,3 +112,48 @@ test('two builders who find the same combo on the same loop line: play order win
   s.room.input('A', { t: 'cancel' });
   expect(s.finds('A')).toEqual([expect.objectContaining({ id: 'dusk-1', by: order[0] })]);
 });
+
+test('a code loaded while the band is stopped is not found when the band starts', () => {
+  const s = setup();
+  s.room.input('A', { t: 'playing', on: false });
+  const st = newStage();
+  st.playing = false;
+  NIGHT.forEach((sound, slot) => apply(st, { t: 'put', slot, sound }));
+  s.room.input('A', { t: 'load', code: encode(st) });
+  s.go(102);
+  s.room.input('B', { t: 'playing', on: true });
+  s.go(125);
+  expect(s.got.A.filter((m) => m.t === 'stage').some((m) => m.bonus?.id === 'dusk-1')).toBe(true);
+  expect(s.finds('A')).toEqual([]);
+});
+
+test('a Surprise combo stopped and started again is still not found', () => {
+  const s = setup();
+  const st = newStage();
+  NIGHT.forEach((sound, slot) => apply(st, { t: 'put', slot, sound }));
+  s.room.input('A', { t: 'load', code: encode(st) });
+  s.go(101);
+  s.room.input('B', { t: 'playing', on: false });
+  s.go(102);
+  s.room.input('B', { t: 'playing', on: true });
+  s.go(125);
+  expect(s.finds('A')).toEqual([]);
+});
+
+test('a joiner gets the album before the stage', () => {
+  const s = setup();
+  const first = s.got.A.findIndex((m) => m.t === 'album');
+  expect(first).toBeGreaterThanOrEqual(0);
+  expect(first).toBeLessThan(s.got.A.findIndex((m) => m.t === 'stage'));
+});
+
+test('a cancelled round tells its finds after the round is over', () => {
+  const s = setup();
+  s.room.input('A', { t: 'round', minutes: 2 });
+  s.put('B', NIGHT);
+  s.go(110);
+  s.room.input('A', { t: 'cancel' });
+  const i = s.got.B.findIndex((m) => m.t === 'found');
+  const end = s.got.B.findIndex((m) => m.t === 'round' && m.phase === null);
+  expect(i).toBeGreaterThan(end);
+});

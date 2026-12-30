@@ -77,7 +77,9 @@ async function main() {
     clearInterval(restarting);
     await server.close();
     const worldOk = worldIsGood() && (await saver.save());
-    const ok = (await names.retry()) && worldOk;
+    const albumOk = await album.retry();
+    const ok = (await names.retry()) && worldOk && albumOk;
+    if (!albumOk) console.log('the Backbeat album was not saved');
     console.log(ok ? 'saved, stopped' : 'stopped without a save of the last state');
     process.exit(ok && hub.broken.size === 0 ? 0 : 1);
   };

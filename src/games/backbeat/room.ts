@@ -75,8 +75,8 @@ export class BackbeatRoom implements Room {
   join(name: string, send: Send): void {
     this.sends.set(name, send);
     this.lost.delete(name);
+    send({ t: 'album', found: known(this.album.found()) }); // first: the page's hint needs it
     send(this.stageMsg());
-    send({ t: 'album', found: known(this.album.found()) });
     if (this.round) send(this.roundMsg(name));
   }
 
@@ -266,9 +266,9 @@ export class BackbeatRoom implements Room {
     this.builds.clear();
     const pending = this.pending.sort((a, b) => a.line - b.line || a.order - b.order);
     this.pending = [];
-    for (const p of pending) this.find(p.id, { by: p.by, load: false });
     this.tellRound();
     this.tellAll();
+    for (const p of pending) this.find(p.id, { by: p.by, load: false }); // after the round's lines, so they stay
   }
 
   /** The band's bonus was booked: a find, unless it came from a load. Passes the bonus on. */

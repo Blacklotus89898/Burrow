@@ -73,3 +73,18 @@ test('a failed write is counted and retried on the next add', async () => {
   await settled(a);
   expect(JSON.parse(await readFile(join(dir, FILE), 'utf8')).found).toHaveLength(2);
 });
+
+test('retry writes the album again after a failed write', async () => {
+  const dir = await temp();
+  let fail = true;
+  const a = await openAlbum(dir, async (path, data) => {
+    if (fail) throw new Error('disk full');
+    await writeFile(path, data);
+  });
+  a.add({ id: 'dusk-1', by: 'Ana', at: 5 });
+  await settled(a);
+  fail = false;
+  expect(await a.retry()).toBe(true);
+  expect(JSON.parse(await readFile(join(dir, FILE), 'utf8')).found).toHaveLength(1);
+  expect(await a.retry()).toBe(true); // nothing to do
+});

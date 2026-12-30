@@ -8,7 +8,7 @@ const FILE = 'backbeat-album.json';
 const isFound = (f: unknown): f is Found =>
   !!f && typeof (f as Found).id === 'string' && typeof (f as Found).by === 'string' && typeof (f as Found).at === 'number';
 
-export type FileAlbum = AlbumStore & { failures: number; saved(): Promise<void> };
+export type FileAlbum = AlbumStore & { failures: number; saved(): Promise<void>; retry(): Promise<boolean> };
 
 /**
  * The arcade's album in `dir`/backbeat-album.json. A missing file is an empty album; a broken one
@@ -39,18 +39,31 @@ export async function openAlbum(dir: string, write: (path: string, data: string)
     }
   }
   let queue = Promise.resolve();
+  let dirty = false; // the last write failed
+  const save = () =>
+    (queue = queue.then(() =>
+      write(path, JSON.stringify({ v: 1, found })).then(
+        () => void (dirty = false),
+        () => {
+          dirty = true;
+          album.failures++;
+        },
+      ),
+    ));
   const album: FileAlbum = {
     failures: 0,
     found: () => found,
     add(f) {
       found = [...found, f];
-      queue = queue.then(() =>
-        write(path, JSON.stringify({ v: 1, found })).catch(() => {
-          album.failures++;
-        }),
-      );
+      void save();
     },
     saved: () => queue,
+    /** Writes again if the last write failed: true when the file holds every find. */
+    async retry() {
+      await queue;
+      if (dirty) await save();
+      return !dirty;
+    },
   };
   return album;
 }
