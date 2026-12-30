@@ -1,7 +1,9 @@
 import type { Room, Send } from '../../shared/room.ts';
 import { barLength, type Clock, clockAt, type Part } from './beat.ts';
 import { claimOnTouch, type Claims, dropAt, letGo, loadShared, mayChange, newOnline, type Online, playAt, pressAt, retime, slotOf, STYLE_MARGIN, TEMPO_MARGIN } from './online.ts';
-import { type Bonus, ComboWatch } from './combo-watch.ts';
+import { type AlbumStore, type Found, known, memoryAlbum } from './album.ts';
+import { type Bonus, ComboWatch, type Completer } from './combo-watch.ts';
+import type { ComboId } from './combos.ts';
 import { cancel, LENGTHS, type Phase, type Round, results, startRound, stepRound, vote } from './round.ts';
 import { apply, decode, encode, SLOTS, type Stage } from './stage.ts';
 import { type StyleId, styleOf } from './styles/index.ts';
@@ -33,6 +35,8 @@ export type BackbeatMsg =
   | { t: 'pong'; c: number; s: number }
   | { t: 'press'; slot: number; down: boolean; at: number }
   | { t: 'tick' }
+  | { t: 'album'; found: Found[] }
+  | { t: 'found'; id: ComboId; by: string; at: number; count: number }
   | RoundMsg;
 
 /** A lost connection keeps its characters this long (seconds). */
@@ -54,11 +58,15 @@ export class BackbeatRoom implements Room {
   /** The band's combos, and each builder's own during a round's Build. */
   private watch = new ComboWatch(true);
   private builds = new Map<string, ComboWatch>();
+  /** Finds made in a round's Build: recorded when the round ends, by loop line then play order. */
+  private pending: { id: ComboId; by: string; line: number; order: number }[] = [];
 
   /** minute: seconds in a round's minute (shorter only in tests). */
   constructor(
     private now: () => number = () => performance.now() / 1000,
     private minute = 60,
+    private album: AlbumStore = memoryAlbum(),
+    private wall: () => number = () => Date.now(),
   ) {
     this.o = newOnline(now());
     this.ticked = now();
@@ -68,6 +76,7 @@ export class BackbeatRoom implements Room {
     this.sends.set(name, send);
     this.lost.delete(name);
     send(this.stageMsg());
+    send({ t: 'album', found: known(this.album.found()) });
     if (this.round) send(this.roundMsg(name));
   }
 
@@ -151,10 +160,15 @@ export class BackbeatRoom implements Room {
       const had = this.watch.bonus(now) !== null;
       // While a new clock waits, the old one's loop lines book nothing: a bonus starts on the new clock.
       const waits = this.o.clock.start > now;
-      if ((!waits && this.watch.step(this.o.stage, playing, now)) || (had && !this.watch.bonus(now))) this.tellAll();
+      if ((!waits && this.booked(this.watch.step(this.o.stage, playing, now))) || (had && !this.watch.bonus(now))) this.tellAll();
     } else {
       if (this.round.phase === 'build' && this.o.clock.start <= now)
-        for (const [name, w] of this.builds) if (w.step(this.round.stages.get(name)!, playing, now)) this.sends.get(name)?.(this.roundMsg(name));
+        for (const [name, w] of this.builds) {
+          const b = w.step(this.round.stages.get(name)!, playing, now);
+          if (!b) continue;
+          if (!w.completer(b.id)?.load) this.pending.push({ id: b.id, by: name, line: b.at, order: this.round.order.indexOf(name) });
+          this.sends.get(name)?.(this.roundMsg(name));
+        }
       const phase = this.round.phase;
       const r = stepRound(this.round, now, playing, [...this.sends.keys()]);
       if (!r) this.endRound();
@@ -250,8 +264,27 @@ export class BackbeatRoom implements Room {
   private endRound(): void {
     this.round = null;
     this.builds.clear();
+    const pending = this.pending.sort((a, b) => a.line - b.line || a.order - b.order);
+    this.pending = [];
+    for (const p of pending) this.find(p.id, { by: p.by, load: false });
     this.tellRound();
     this.tellAll();
+  }
+
+  /** The band's bonus was booked: a find, unless it came from a load. Passes the bonus on. */
+  private booked(b: Bonus | null): Bonus | null {
+    const c = b && this.watch.completer(b.id);
+    if (b && c) this.find(b.id, c);
+    return b;
+  }
+
+  /** Records a combo's first find, by hand, and tells everyone in Backbeat. */
+  private find(id: ComboId, c: Completer): void {
+    if (c.load || this.album.found().some((f) => f.id === id)) return;
+    const f: Found = { id, by: c.by, at: this.wall() };
+    this.album.add(f);
+    const msg: BackbeatMsg = { t: 'found', ...f, count: known(this.album.found()).length };
+    for (const send of this.sends.values()) send(msg);
   }
 
   private press(name: string, msg: Record<string, unknown>): boolean {
