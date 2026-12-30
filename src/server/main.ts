@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Game } from '../games/burrow/game.ts';
 import { BackbeatRoom } from '../games/backbeat/room.ts';
+import { openAlbum } from './backbeat-album.ts';
 import { BurrowRoom } from '../games/burrow/room.ts';
 import { generate } from '../games/burrow/worldgen.ts';
 import { FuseRooms } from '../games/fuse/rooms.ts';
@@ -29,9 +30,10 @@ function load() {
 async function main() {
   const { seed, world, players, names: old } = load();
   const names = await Names.open(dir, old);
+  const album = await openAlbum(dir);
   const game = new Game(world, players);
   const saver = new Saver(dir, () => ({ seed, world, players: game.players(), keyOf: (n) => names.find(n)?.keyHash ?? '' }));
-  const hub = new Hub({ burrow: new BurrowRoom(game), fuse: new FuseRooms(Date.now()), backbeat: new BackbeatRoom(undefined, Number(env.BURROW_BACKBEAT_MINUTE ?? 60)) });
+  const hub = new Hub({ burrow: new BurrowRoom(game), fuse: new FuseRooms(Date.now()), backbeat: new BackbeatRoom(undefined, Number(env.BURROW_BACKBEAT_MINUTE ?? 60), album) });
   const server = await startServer({
     port: Number(env.PORT ?? 8080),
     host: env.BURROW_HOST,
@@ -42,7 +44,7 @@ async function main() {
     trustedProxy: env.BURROW_TRUSTED_PROXY,
     visualsUrl: env.BURROW_VISUALS_URL,
     metrics: () =>
-      `burrow_last_save_timestamp_seconds ${Math.floor(saver.lastOk / 1000)}\nburrow_save_failures_total ${saver.failures + names.failures}`,
+      `burrow_last_save_timestamp_seconds ${Math.floor(saver.lastOk / 1000)}\nburrow_save_failures_total ${saver.failures + names.failures + album.failures}`,
   });
   await saver.save(); // shows at once when the disk cannot be written
   console.log(`Burrow listens on port ${server.port}`);
