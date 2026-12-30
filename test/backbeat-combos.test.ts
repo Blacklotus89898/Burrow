@@ -1,0 +1,80 @@
+import { describe, expect, test } from 'vitest';
+import { comboById, COMBOS, playing } from '../src/games/backbeat/combos.ts';
+import { soundById } from '../src/games/backbeat/sounds.ts';
+import { apply, newStage, type Stage } from '../src/games/backbeat/stage.ts';
+import { STYLE_IDS } from '../src/games/backbeat/styles/index.ts';
+
+/** A playing stage in a style with these sounds on characters 0, 1, 2… */
+function band(style: string, sounds: string[]): Stage {
+  const s = newStage();
+  apply(s, { t: 'style', style });
+  sounds.forEach((sound, slot) => apply(s, { t: 'put', slot, sound }));
+  s.playing = true;
+  return s;
+}
+
+describe('the combos', () => {
+  test('there are 12 combos, 3 per style, ids dusk-1..chip-3', () => {
+    expect(COMBOS.map((c) => c.id)).toEqual(STYLE_IDS.flatMap((s) => [1, 2, 3].map((n) => `${s}-${n}`)));
+    for (const c of COMBOS) expect(c.id.startsWith(c.style + '-')).toBe(true);
+    expect(comboById('funk-2')?.style).toBe('funk');
+    expect(comboById('nope')).toBeUndefined();
+  });
+
+  test('every combo has 3 or 4 sounds of at least 2 roles, an original name and a hint', () => {
+    for (const c of COMBOS) {
+      expect(c.sounds.length, c.id).toBeGreaterThanOrEqual(3);
+      expect(c.sounds.length, c.id).toBeLessThanOrEqual(4);
+      expect(new Set(c.sounds).size, c.id).toBe(c.sounds.length);
+      expect(new Set(c.sounds.map((s) => soundById(s)!.role)).size, c.id).toBeGreaterThanOrEqual(2);
+      expect(c.name.length, c.id).toBeGreaterThan(2);
+      expect(c.hint.length, c.id).toBeGreaterThan(10);
+    }
+    expect(new Set(COMBOS.map((c) => c.name)).size).toBe(12);
+  });
+
+  test('no two combos in a style share the same set', () => {
+    for (const style of STYLE_IDS) {
+      const sets = COMBOS.filter((c) => c.style === style).map((c) => [...c.sounds].sort().join(','));
+      expect(new Set(sets).size).toBe(3);
+    }
+  });
+});
+
+describe('playing', () => {
+  const c = () => comboById('dusk-1')!;
+
+  test('a combo plays when all its sounds are on, unmuted Loop characters while the band plays', () => {
+    expect(playing(band('dusk', c().sounds), true)).toContain('dusk-1');
+    const muted = band('dusk', c().sounds);
+    apply(muted, { t: 'mute', slot: 0 });
+    expect(playing(muted, true)).not.toContain('dusk-1');
+    const off = band('dusk', c().sounds);
+    apply(off, { t: 'toggle', slot: 1 });
+    expect(playing(off, true)).not.toContain('dusk-1');
+    const hit = band('dusk', c().sounds);
+    apply(hit, { t: 'mode', slot: 2, mode: 'hit' });
+    expect(playing(hit, true)).not.toContain('dusk-1');
+    const stopped = band('dusk', c().sounds);
+    stopped.playing = false;
+    expect(playing(stopped, true)).toEqual([]);
+    expect(playing(band('lofi', c().sounds), true)).not.toContain('dusk-1');
+    const extra = band('dusk', ['c5', ...c().sounds.filter((x) => x !== 'c5')]);
+    apply(extra, { t: 'move', slot: 1, x: 90, y: 90 });
+    expect(playing(extra, true)).toContain('dusk-1');
+  });
+
+  test('Solo counts in a private stage but not in the shared band', () => {
+    const s = band('dusk', [...c().sounds, 'c5']);
+    apply(s, { t: 'solo', slot: c().sounds.length });
+    expect(playing(s, false)).not.toContain('dusk-1');
+    expect(playing(s, true)).toContain('dusk-1');
+  });
+
+  test('moving a sound to another character keeps the combo playing', () => {
+    const s = band('dusk', c().sounds);
+    apply(s, { t: 'put', slot: 7, sound: c().sounds[0] });
+    expect(s.slots[0].sound).toBeNull();
+    expect(playing(s, true)).toContain('dusk-1');
+  });
+});

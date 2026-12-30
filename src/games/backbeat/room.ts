@@ -1,6 +1,7 @@
 import type { Room, Send } from '../../shared/room.ts';
 import { barLength, type Clock, clockAt, type Part } from './beat.ts';
 import { claimOnTouch, type Claims, dropAt, letGo, loadShared, mayChange, newOnline, type Online, playAt, pressAt, retime, slotOf, STYLE_MARGIN, TEMPO_MARGIN } from './online.ts';
+import { type Bonus, ComboWatch } from './combo-watch.ts';
 import { cancel, LENGTHS, type Phase, type Round, results, startRound, stepRound, vote } from './round.ts';
 import { apply, decode, encode, SLOTS, type Stage } from './stage.ts';
 import { type StyleId, styleOf } from './styles/index.ts';
@@ -22,11 +23,13 @@ export type RoundMsg =
       listenFrom?: number;
       voted: number | null;
       results?: ReturnType<typeof results>;
+      /** During Build: this builder's own combo bonus. */
+      bonus?: Bonus | null;
     };
 
 /** Server to page. stage: to everyone after a change (by and did name who changed the whole stage). */
 export type BackbeatMsg =
-  | { t: 'stage'; stage: Stage; clock: Clock; oldClock: Clock | null; claims: Claims; playFrom: number; drop: number | null; by?: string; did?: Did }
+  | { t: 'stage'; stage: Stage; clock: Clock; oldClock: Clock | null; claims: Claims; playFrom: number; drop: number | null; bonus: Bonus | null; by?: string; did?: Did }
   | { t: 'pong'; c: number; s: number }
   | { t: 'press'; slot: number; down: boolean; at: number }
   | { t: 'tick' }
@@ -48,6 +51,9 @@ export class BackbeatRoom implements Room {
   private held = new Map<string, Set<number>>();
   private ticked: number;
   private round: Round | null = null;
+  /** The band's combos, and each builder's own during a round's Build. */
+  private watch = new ComboWatch(true);
+  private builds = new Map<string, ComboWatch>();
 
   /** minute: seconds in a round's minute (shorter only in tests). */
   constructor(
@@ -114,7 +120,11 @@ export class BackbeatRoom implements Room {
     } else if (msg.t === 'tempo') this.setClock(this.o.stage.style, msg.bpm as number);
     else if (msg.t === 'style') this.setClock(msg.style as StyleId, styleOf(msg.style as StyleId).tempo);
     else apply(this.o.stage, m);
-    if (this.o.stage.playing !== wasPlaying) this.o.playFrom = playAt(this.o.oldClock, this.o.clock, this.now());
+    if (this.o.stage.playing !== wasPlaying) {
+      this.o.playFrom = playAt(this.o.oldClock, this.o.clock, this.now());
+      if (!this.o.stage.playing) this.watch.cancel(this.now(), this.o.playFrom);
+    }
+    this.watch.changed(this.o.stage, this.now(), { by: name, load: msg.t === 'load' });
     const did = msg.t === 'tempo' || msg.t === 'playing' || msg.t === 'load' || msg.t === 'style' ? msg.t : undefined;
     this.tellAll(did && { by: name, did });
     return true;
@@ -136,11 +146,22 @@ export class BackbeatRoom implements Room {
         freed = true;
       }
     if (freed) this.tellAll();
-    if (this.round) {
+    const playing = clockAt(this.o.oldClock, this.o.clock, now);
+    if (!this.round) {
+      const had = this.watch.bonus(now) !== null;
+      // While a new clock waits, the old one's loop lines book nothing: a bonus starts on the new clock.
+      const waits = this.o.clock.start > now;
+      if ((!waits && this.watch.step(this.o.stage, playing, now)) || (had && !this.watch.bonus(now))) this.tellAll();
+    } else {
+      if (this.round.phase === 'build' && this.o.clock.start <= now)
+        for (const [name, w] of this.builds) if (w.step(this.round.stages.get(name)!, playing, now)) this.sends.get(name)?.(this.roundMsg(name));
       const phase = this.round.phase;
-      const r = stepRound(this.round, now, clockAt(this.o.oldClock, this.o.clock, now), [...this.sends.keys()]);
+      const r = stepRound(this.round, now, playing, [...this.sends.keys()]);
       if (!r) this.endRound();
-      else if (r.phase !== phase) this.tellRound();
+      else if (r.phase !== phase) {
+        this.builds.clear(); // Listen, Vote and Results play no bonuses
+        this.tellRound();
+      }
     }
   }
 
@@ -156,10 +177,16 @@ export class BackbeatRoom implements Room {
       for (const s of started.stages.values()) s.style = this.o.stage.style; // the round plays in the band's style
       for (const n of [...this.held.keys()]) this.release(n); // nothing of the band stays held
       this.round = started;
-      if (this.o.drop !== null && this.o.drop > this.now()) {
-        this.o.drop = null; // a private mix is not dropped; one already playing ends on its bar
-        this.tellAll();
+      const hadBonus = this.watch.bonus(this.now()) !== null;
+      this.watch.cancel(this.now(), this.now()); // the band's bonus stops with the band
+      for (const [n, st] of started.stages) {
+        const w = new ComboWatch(false);
+        w.changed(st, this.now(), { by: n, load: false });
+        this.builds.set(n, w);
       }
+      const dropWaits = this.o.drop !== null && this.o.drop > this.now();
+      if (dropWaits) this.o.drop = null; // a private mix is not dropped; one already playing ends on its bar
+      if (dropWaits || hadBonus) this.tellAll();
       this.tellRound();
       return true;
     }
@@ -190,7 +217,10 @@ export class BackbeatRoom implements Room {
     if (msg.t === 'switch' || msg.t === 'drop') return true; // the band's moves wait for the round's end
     const trial = structuredClone(mine ?? this.o.stage);
     if (!apply(trial, msg)) return false;
-    if (mine && msg.t !== 'tempo' && msg.t !== 'playing' && msg.t !== 'load' && msg.t !== 'style') apply(mine, msg);
+    if (mine && msg.t !== 'tempo' && msg.t !== 'playing' && msg.t !== 'load' && msg.t !== 'style') {
+      apply(mine, msg);
+      this.builds.get(name)?.changed(mine, this.now(), { by: name, load: false });
+    }
     send(this.roundMsg(name));
     return true;
   }
@@ -208,6 +238,7 @@ export class BackbeatRoom implements Room {
       ...(mine && { mine }),
       ...(listening && { mixes: r.mixes.map((n) => encode(r.stages.get(n)!)), own: r.mixes.indexOf(name), listenFrom: r.listenFrom }),
       voted: r.votes.get(name) ?? null,
+      ...(mine && { bonus: this.builds.get(name)?.bonus(this.now()) ?? null }),
       ...(r.phase === 'results' && { results: results(r) }),
     };
   }
@@ -218,6 +249,7 @@ export class BackbeatRoom implements Room {
 
   private endRound(): void {
     this.round = null;
+    this.builds.clear();
     this.tellRound();
     this.tellAll();
   }
@@ -276,6 +308,7 @@ export class BackbeatRoom implements Room {
     this.o.oldClock = playing;
     this.o.clock = retime(playing, bpm, now, switched ? STYLE_MARGIN : undefined, style, this.o.clock.part);
     if (this.o.drop !== null && this.o.drop > now) this.o.drop = null; // a waiting one may no longer fall on a bar line; one playing ends on its own
+    this.watch.cancel(now, this.o.clock.start); // a waiting bonus may no longer fall on a loop line; one playing ends where the new clock starts
     if (switched || shown) for (const n of [...this.held.keys()]) this.release(n);
   }
 
@@ -296,6 +329,7 @@ export class BackbeatRoom implements Room {
       this.o.oldClock = cur;
       this.o.clock = end !== null && end >= now + TEMPO_MARGIN ? { ...rest, start: end, ...chorus } : retime(cur, cur.bpm, now, TEMPO_MARGIN, cur.style, part);
     }
+    this.watch.cancel(this.o.clock.start, Infinity); // a bonus waiting past the switch is booked again on the new loop lines
     this.tellAll({ by: name, did: 'switch' });
     return true;
   }
@@ -309,7 +343,7 @@ export class BackbeatRoom implements Room {
   }
 
   private stageMsg(extra?: { by: string; did: Did }): BackbeatMsg {
-    return { t: 'stage', stage: this.o.stage, clock: this.o.clock, oldClock: this.o.oldClock, claims: this.o.claims, playFrom: this.o.playFrom, drop: this.o.drop, ...extra };
+    return { t: 'stage', stage: this.o.stage, clock: this.o.clock, oldClock: this.o.oldClock, claims: this.o.claims, playFrom: this.o.playFrom, drop: this.o.drop, bonus: this.watch.bonus(this.now()), ...extra };
   }
 
   private tellAll(extra?: { by: string; did: Did }): void {

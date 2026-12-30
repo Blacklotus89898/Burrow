@@ -1,4 +1,4 @@
-import { chordAt, env, every, hiss, hz, type Kit, tone } from '../kit.ts';
+import { chordAt, env, every, hiss, hz, type Kit, lead, tone } from '../kit.ts';
 import type { Style } from './index.ts';
 
 /** Chip: bright and quick, C G Am F, made of pulse waves and noise like an old game console. */
@@ -148,6 +148,9 @@ const hits: Style['hits'] = {
   v5: (k, c) => [0, 0.14, 0.28].forEach((t, i) => pulse(k, k.chords[c][1] + 12, t, 0.2 * 0.5 ** i, { duty: 0.5, h: 0.06, r: 0.03 })),
 };
 
+/** The combos' bonus voice: chord tones, so one tune fits the verse and the chorus. */
+const quest = (notes: number[][]) => lead(notes, (k, n, at, len) => pulse(k, n, at, 0.28, { duty: 0.25, h: len * 0.8, r: 0.05, vibrato: len > 0.3 ? 0.2 : 0 }), 0);
+
 export const chip: Style = {
   id: 'chip',
   name: 'Chip',
@@ -225,4 +228,9 @@ export const chip: Style = {
   },
   loops,
   hits,
+  combos: [
+    { id: 'chip-1', name: 'Boss Room', hint: "The hero's tune over the rumbling bass and a bonk", sounds: ['b1', 'l5', 'v4'], bonus: quest([[0, 3, 2], [2, 3, 2], [4, 4, 2], [6, 5, 2], [8, 6, 4], [12, 5, 4], [16, 4, 2], [18, 4, 2], [20, 5, 2], [22, 4, 2], [24, 3, 8]]) },
+    { id: 'chip-2', name: 'Coin Rush', hint: 'Coins, the arpeggio and a hopping bass', sounds: ['b5', 'c1', 'l2'], bonus: quest([[0, 3, 1], [1, 4, 1], [2, 5, 1], [3, 6, 3], [8, 5, 1], [9, 6, 1], [10, 7, 1], [11, 8, 3], [16, 3, 1], [17, 4, 1], [18, 5, 1], [19, 6, 3], [24, 6, 8]]) },
+    { id: 'chip-3', name: 'Star Field', hint: 'Two twinkly chords and an echo', sounds: ['c2', 'c3', 'v5'], bonus: quest([[0, 5, 4], [4, 4, 4], [8, 3, 8], [16, 4, 4], [20, 5, 4], [24, 6, 8]]) },
+  ],
 };

@@ -500,6 +500,24 @@ body.out #game {
   left: 8px;
   opacity: 0.6;
 }
+/* A combo's bonus: its characters dance together. */
+.bb-char.bb-move svg {
+  animation: bb-dance calc(var(--beat) * 2) ease-in-out infinite;
+  filter: drop-shadow(0 0 16px var(--c)) brightness(1.15);
+}
+@keyframes bb-dance {
+  25% {
+    transform: translateY(-10px) rotate(-6deg);
+  }
+  75% {
+    transform: translateY(-10px) rotate(6deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bb-char.bb-move svg {
+    animation: none;
+  }
+}
 @keyframes bb-bob {
   50% {
     transform: translateY(-6px) scaleY(0.97);

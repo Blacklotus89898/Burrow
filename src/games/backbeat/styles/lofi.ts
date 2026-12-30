@@ -8,6 +8,7 @@ import {
   lowpass,
   sing,
   tone,
+  lead,
 } from "../kit.ts";
 import type { Style } from "./index.ts";
 
@@ -369,6 +370,9 @@ const hits: Style["hits"] = {
   v5: (k, c) => k.chords[c].forEach((n) => sing(k, n, 0, 0.6, "ah", 0.3)),
 };
 
+/** The combos' bonus voice: chord tones, so one tune fits the verse and the chorus. */
+const bell = (notes: number[][]) => lead(notes, (k, n, at, len) => keys(k, n, at, 0.25, len));
+
 export const lofi: Style = {
   id: "lofi",
   name: "Lo-fi",
@@ -432,4 +436,9 @@ export const lofi: Style = {
   },
   loops,
   hits,
+  combos: [
+    { id: 'lofi-1', name: 'Rainy Window', hint: 'Dusty drums, hazy chords and a sigh', sounds: ['b2', 'c3', 'v5'], bonus: bell([[0, 3, 3], [3, 4, 3], [6, 5, 2], [8, 4, 6], [16, 2, 3], [19, 3, 3], [22, 4, 2], [24, 3, 6]]) },
+    { id: 'lofi-2', name: 'Late Bus', hint: 'Brushed drums, the keys, a strolling bass and a doo', sounds: ['b3', 'c1', 'l3', 'v1'], bonus: bell([[0, 2, 2], [2, 3, 2], [4, 4, 4], [10, 3, 2], [12, 2, 4], [16, 1, 2], [18, 2, 2], [20, 3, 4], [26, 2, 6]]) },
+    { id: 'lofi-3', name: 'Tape Dream', hint: 'The tape, a lullaby and the throbbing bass', sounds: ['c5', 'l5', 'v4'], bonus: bell([[0, 4, 8], [8, 3, 8], [16, 4, 4], [20, 5, 4], [24, 3, 8]]) },
+  ],
 };

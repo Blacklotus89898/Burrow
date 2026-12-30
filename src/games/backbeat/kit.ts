@@ -19,6 +19,20 @@ export interface Kit {
 /** Index 0..3 of the chord playing at a step (0..31). */
 export const chordAt = (s: number) => Math.floor(s / 8) % 4;
 
+/** Tone i of the chord playing at step s, low to high: 0-2 the chord, 3-5 an octave up, and so on;
+ *  octave lifts it further. A tune of these follows whichever chords the part has. */
+export function chordTone(k: Kit, s: number, i: number, octave = 1): number {
+  const c = [...k.chords[chordAt(s)]].sort((a, b) => a - b);
+  return c[((i % 3) + 3) % 3] + 12 * (Math.floor(i / 3) + octave);
+}
+
+/** A bonus tune: [step, chord tone, length in steps] notes, played by one voice. The same notes
+ *  fit the verse and the chorus, since they are chord tones. */
+export function lead(notes: number[][], play: (k: Kit, n: number, at: number, len: number) => void, octave = 1): { verse: (k: Kit) => void; chorus: (k: Kit) => void } {
+  const t = (k: Kit) => notes.forEach(([s, i, l]) => play(k, chordTone(k, s, i, octave), s * k.step, l * k.step));
+  return { verse: t, chorus: t };
+}
+
 export function env(k: Kit, at: number, peak: number, attack: number, hold: number, release: number): GainNode {
   const g = k.ctx.createGain();
   g.gain.setValueAtTime(0, at);

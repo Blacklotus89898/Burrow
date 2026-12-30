@@ -23,6 +23,18 @@ export type Style = {
   hits: Record<SoundId, (k: Kit, chord: number) => void>;
   /** The second set of chords Switch moves the band to; loops with a set melody have a chorus tune. */
   chorus: { chords: number[][]; roots: number[]; loops: Partial<Record<SoundId, (k: Kit) => void>> };
+  /** Its 3 secret combos. */
+  combos: ComboDef[];
+};
+
+/** A secret combo: these sounds playing together unlock a 4-bar bonus tune (one per part). The id
+ *  is stored in the album: never rename one. */
+export type ComboDef = {
+  id: string;
+  name: string;
+  hint: string;
+  sounds: SoundId[];
+  bonus: { verse: (k: Kit) => void; chorus: (k: Kit) => void };
 };
 
 const STYLES: Partial<Record<StyleId, Style>> = { dusk, lofi, funk, chip };

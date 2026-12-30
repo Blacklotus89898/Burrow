@@ -34,6 +34,21 @@ export async function renderAll(style: StyleId, bpm: number, sampleRate = 44100,
   return out;
 }
 
+/** Renders each combo's bonus tune of a style, one loop long (the player plays it twice). Key: combo id. */
+export async function renderBonus(style: StyleId, bpm: number, sampleRate = 44100, part: Part = 'verse'): Promise<Map<string, AudioBuffer>> {
+  const length = Math.ceil(LOOP_BARS * barLength(bpm) * sampleRate);
+  const step = barLength(bpm) / STEPS;
+  const out = new Map<string, AudioBuffer>();
+  await Promise.all(
+    styleOf(style).combos.map(async (c) => {
+      const ctx = new OfflineAudioContext(2, length, sampleRate);
+      c.bonus[part](kit(ctx, sampleRate, step, style, part));
+      out.set(c.id, await ctx.startRendering());
+    }),
+  );
+  return out;
+}
+
 const HIT_LENGTH = 0.8; // s
 
 /** Renders each sound's hit of a style on each of its 4 chords. Key: `${soundId}:${chord}`. */
