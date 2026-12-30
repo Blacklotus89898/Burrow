@@ -25,3 +25,9 @@ export function playing(s: Stage, band: boolean): ComboId[] {
   const on = sounding(s, band);
   return COMBOS.filter((c) => c.style === s.style && c.sounds.every((x) => on.has(x))).map((c) => c.id);
 }
+
+/** An unfound combo of the stage's style has all its sounds playing but exactly one: getting warmer. */
+export function near(s: Stage, band: boolean, found: Set<ComboId>): boolean {
+  const on = sounding(s, band);
+  return COMBOS.some((c) => c.style === s.style && !found.has(c.id) && c.sounds.filter((x) => !on.has(x)).length === 1);
+}

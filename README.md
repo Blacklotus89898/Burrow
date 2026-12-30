@@ -56,6 +56,13 @@ for 4 bars, and the combo's characters dance. It follows the chords, so a Chorus
 keeps it going in the chorus. A tempo or style change, stopping the band or starting a round ends
 it. Together the bonus is shared: everyone hears it on the same bar, and a friend who joins during
 it hears the rest. In a round's Build each builder hears only their own mix's bonus.
+The first time anyone in the arcade plays a combo by hand, it goes in the shared **Album**
+(Album N/12) with who found it and when, and everyone in Backbeat sees the line. A combo that comes
+from Surprise or a save code plays its bonus but is not a find. A found combo has **Load**, which
+puts it on the free characters (and switches to its style); unfound ones show only a name and a
+hint. When all but one sound of an unfound combo is playing, the Album button glows and the page
+says "Something's close…", without naming what is missing. Finds in a round's Build are told when
+the round ends. The album is kept in `backbeat-album.json` next to the world save.
 
 **Visuals** (shown when `BURROW_VISUALS_URL` is set) opens Bashboard in a second window, and its
 poster moves with the jam: Backbeat sends it the beat, the tempo and how loud each role is, about

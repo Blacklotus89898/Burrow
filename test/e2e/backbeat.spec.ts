@@ -466,3 +466,31 @@ test('a Switch during a bonus goes on in the chorus', async ({ page }) => {
   await expect.poll(async () => (await playedBonuses(page))[0].keys.at(-1), { timeout: 10_000 }).toBe('dusk@100#chorus');
   expect((await playedBonuses(page))[0].until).toBeCloseTo(b.until, 3);
 });
+
+test('not-found combos show their name and hint, never the recipe', async ({ page }) => {
+  await started(page);
+  await page.locator('.bb-album').click();
+  const panel = page.locator('.bb-album-panel');
+  await expect(panel).toBeVisible();
+  await expect(page.locator('.bb-album')).toHaveText('Album 0/12');
+  const row = panel.locator('[data-combo="dusk-1"]');
+  await expect(row).toContainText('Night Shift');
+  await expect(row).toContainText('A walking bass under a hum');
+  for (const id of ['b1', 'l3', 'v4']) await expect(row).not.toContainText((await page.locator(`.bb-tray [data-sound="${id}"]`).textContent())!);
+  await expect(row.locator('.bb-combo-load')).toHaveCount(0);
+  await panel.locator('[data-tab="chip"]').click();
+  await expect(panel.locator('[data-combo="chip-1"]')).toBeVisible();
+  await expect(panel.locator('[data-combo="dusk-1"]')).toBeHidden();
+});
+
+test("one sound short of an unfound combo: \"Something's close…\" and the Album button glows", async ({ page }) => {
+  await started(page);
+  await place(page, 0, 'b1');
+  await expect(page.locator('.bb-album')).not.toHaveClass(/warm/);
+  await place(page, 1, 'l3');
+  await expect(page.locator('.bb-album')).toHaveClass(/warm/);
+  await expect(page.locator('.bb-say')).toHaveText("Something's close…");
+  await page.keyboard.press('2');
+  await page.keyboard.press('m');
+  await expect(page.locator('.bb-album')).not.toHaveClass(/warm/);
+});

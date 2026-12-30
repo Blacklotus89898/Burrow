@@ -115,3 +115,21 @@ test('a joiner during Build watches; cancel keeps each builder their mix code', 
   await expect(ana.locator('.bb-say')).toContainText('cancelled');
   await expect(ana.locator('.bb-say')).toContainText('b1@');
 });
+
+test('album Load is disabled during a round', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const ana = await visit(browser);
+  const bob = await visit(browser);
+  await inBackbeat(ana, 'Ana');
+  await inBackbeat(bob, 'Bob');
+  for (const [i, s] of ['b1', 'l3', 'v4'].entries()) {
+    await ana.keyboard.press(String(i + 1));
+    await ana.locator(`.bb-tray [data-sound="${s}"]`).click();
+  }
+  await expect(bob.locator('.bb-album')).toHaveText('Album 1/12', { timeout: 30_000 });
+  await bob.locator('.bb-album').click();
+  await expect(bob.locator('[data-combo="dusk-1"] .bb-combo-load')).toBeEnabled();
+  await ana.getByRole('button', { name: 'Start a round' }).click();
+  await expect(bob.locator('.bb-round-state')).toContainText('Building');
+  await expect(bob.locator('[data-combo="dusk-1"] .bb-combo-load')).toBeDisabled();
+});
