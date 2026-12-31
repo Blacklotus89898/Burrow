@@ -220,6 +220,17 @@ describe('remoteHits', () => {
     expect(held.size).toBe(0);
   });
 
+  test('a clock moved a little later by a new offset does not play the same beat again', () => {
+    const s = hitStage();
+    const held = new Map<number, Remote>([[0, { from: 2.5, until: null }]]);
+    expect(at(remoteHits(null, c, s, held, 2.4))).toEqual([2.5]);
+    const moved = { ...c, start: c.start + 0.001 }; // a pong moved the clock offset by 1 ms
+    expect(at(remoteHits(null, moved, s, held, 2.42))).toEqual([]);
+    held.get(0)!.until = 3.001; // released, stamped on the next beat
+    expect(at(remoteHits(null, moved, s, held, 2.95))).toEqual([]);
+    expect(held.size).toBe(0);
+  });
+
   test('a press that arrives late never plays in the past', () => {
     const s = hitStage();
     const held = new Map<number, Remote>([[0, { from: 1.0, until: null }]]);
