@@ -551,6 +551,33 @@ body.out #game {
     transform: scale(1.25);
   }
 }
+/* The ring: on a playing character, its arc is how much of an unfound combo its sound helps play. */
+.bb-char svg {
+  overflow: visible;
+}
+.bb-ring-track,
+.bb-ring {
+  fill: none;
+  stroke-width: 3;
+  visibility: hidden;
+}
+.bb-char.ringed .bb-ring-track,
+.bb-char.ringed .bb-ring {
+  visibility: visible;
+}
+.bb-ring-track {
+  stroke: #ffffff26;
+}
+.bb-ring {
+  stroke: #ffd36b;
+  stroke-linecap: round;
+  stroke-dasharray: 0 100;
+  transition: stroke-dasharray 0.4s ease;
+}
+.bb-char.full .bb-ring {
+  stroke: #7dffb0;
+  filter: drop-shadow(0 0 4px #7dffb0);
+}
 .bb-char.hot {
   filter: drop-shadow(0 0 10px #ffd36b);
 }

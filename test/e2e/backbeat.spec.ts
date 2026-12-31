@@ -483,6 +483,25 @@ test('not-found combos show their name and hint, never the recipe', async ({ pag
   await expect(panel.locator('[data-combo="dusk-1"]')).toBeHidden();
 });
 
+test('each playing character has a ring whose arc shows how much of an unfound combo it helps play', async ({ page }) => {
+  await started(page);
+  const ring = (slot: number) => page.locator(`.bb-char[data-slot="${slot}"]`);
+  await expect(ring(0)).not.toHaveClass(/ringed/);
+  await place(page, 0, 'b1');
+  await expect(ring(0)).toHaveClass(/ringed/);
+  await expect(ring(0)).toHaveAttribute('data-ring', '33');
+  await place(page, 1, 'l3'); // Night Shift is b1 l3 v4
+  await expect(ring(0)).toHaveAttribute('data-ring', '67');
+  await expect(ring(1)).toHaveAttribute('data-ring', '67');
+  await place(page, 3, 'c1'); // in no Dusk combo: an empty ring
+  await expect(ring(3)).toHaveClass(/ringed/);
+  await expect(ring(3)).toHaveAttribute('data-ring', '0');
+  await place(page, 2, 'v4');
+  await expect(ring(2)).toHaveAttribute('data-ring', '100');
+  await expect(ring(2)).toHaveClass(/full/);
+  await expect(ring(4)).not.toHaveClass(/ringed/);
+});
+
 test('the warmth meter fills, the close characters glow and the Album row says close', async ({ page }) => {
   await started(page);
   const heat = page.locator('.bb-heat');

@@ -48,3 +48,14 @@ export function warmth(s: Stage, band: boolean, found: Set<ComboId>): Warmth {
   const slots = s.slots.flatMap((x, i) => (plays(s, band, i) && sounds.has(x.sound!) ? [i] : []));
   return { have, of: best.sounds.length, combo: best.id, slots };
 }
+
+/** Per character: null when silent, else the share of the best unfound combo of the style its sound is in that plays now (0: in none). */
+export function rings(s: Stage, band: boolean, found: Set<ComboId>): (number | null)[] {
+  const on = sounding(s, band);
+  const open = COMBOS.filter((c) => c.style === s.style && !found.has(c.id));
+  return s.slots.map((x, i) => {
+    if (!plays(s, band, i)) return null;
+    const mine = open.filter((c) => (c.sounds as string[]).includes(x.sound!));
+    return Math.max(0, ...mine.map((c) => c.sounds.filter((y) => on.has(y)).length / c.sounds.length));
+  });
+}
