@@ -178,7 +178,8 @@ export function remoteHits(old: Clock | null, cur: Clock, s: Stage, held: Map<nu
     }
     const sound = s.slots[slot].sound!;
     const end = r.until === null ? Infinity : Math.max(r.until, r.from + EPS);
-    let t = r.last === undefined ? r.from : beatAfter(old, cur, r.last);
+    // SLACK, not EPS: a new clock offset moves the clock a little, and the beat just played is not a new one.
+    let t = r.last === undefined ? r.from : beatAfter(old, cur, r.last + SLACK);
     while (t < end && (r.last === undefined || t < now + AHEAD)) {
       if (t >= now - EPS) {
         const c = clockAt(old, cur, t + EPS);
