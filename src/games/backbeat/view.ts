@@ -2,7 +2,7 @@ import type { OpenView } from '../view.ts';
 import { Player } from './audio.ts';
 import { barAt, barLength, barStart, BEATS, type Clock, LOOP_BARS, type Part, nextBar, TEMPO } from './beat.ts';
 import type { Found } from './album.ts';
-import { comboById, COMBOS, type ComboId, warmth } from './combos.ts';
+import { comboById, COMBOS, type ComboId, rings, warmth } from './combos.ts';
 import { type Claims, slotOf } from './online.ts';
 import { listenStage } from './plan.ts';
 import type { BackbeatMsg, RoundMsg } from './room.ts';
@@ -79,6 +79,8 @@ const PAGE = `
 
 function character(): string {
   return `<svg viewBox="0 0 80 110" aria-hidden="true">
+    <path class="bb-ring-track" d="M40 13 A38 48 0 1 1 40 109 A38 48 0 1 1 40 13" />
+    <path class="bb-ring" d="M40 13 A38 48 0 1 1 40 109 A38 48 0 1 1 40 13" pathLength="100" />
     <g class="bb-hat"></g>
     <rect class="bb-body" x="14" y="22" width="52" height="78" rx="24" />
     <circle cx="31" cy="48" r="5" class="bb-eye" /><circle cx="49" cy="48" r="5" class="bb-eye" />
@@ -336,7 +338,18 @@ export const openBackbeat: OpenView = (root, me) => {
       );
     }
     const hot = new Set(close || full ? w!.slots : []);
-    chars.forEach((b, i) => b.classList.toggle('hot', hot.has(i)));
+    const r = look ? rings(stage, online && !building(), new Set(album.map((f) => f.id))) : [];
+    chars.forEach((b, i) => {
+      b.classList.toggle('hot', hot.has(i));
+      const share = r[i] ?? null;
+      b.classList.toggle('ringed', share !== null);
+      b.classList.toggle('full', share === 1);
+      const pct = share === null ? '' : String(Math.round(share * 100));
+      if (b.dataset.ring !== pct) {
+        b.dataset.ring = pct;
+        b.querySelector<SVGElement>('.bb-ring')!.style.strokeDasharray = `${pct || 0} 100`;
+      }
+    });
     for (const li of root.querySelectorAll<HTMLElement>('.bb-album-list li')) {
       const mark = li.querySelector<HTMLElement>('.bb-close');
       if (mark) mark.hidden = !(close && li.dataset.combo === w!.combo);

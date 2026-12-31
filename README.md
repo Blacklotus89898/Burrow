@@ -63,7 +63,9 @@ puts it on the free characters (and switches to its style); unfound ones show on
 hint. When all but one sound of an unfound combo is playing, the Album button glows and the page
 says "Something's close…", without naming what is missing: the characters playing its sounds glow
 and its Album row says "close!". A meter on the stage fills one pip per sound of the closest unfound
-combo that plays, and flashes when it is all there. Finds in a round's Build are told when
+combo that plays, and flashes when it is all there. Each playing character has a ring: its arc
+fills with how much of an unfound combo its sound helps play, and stays empty when its sound is in
+none, so you can tell which characters are worth keeping. Finds in a round's Build are told when
 the round ends. The album is kept in `backbeat-album.json` next to the world save.
 
 **Visuals** (shown when `BURROW_VISUALS_URL` is set) opens Bashboard in a second window, and its

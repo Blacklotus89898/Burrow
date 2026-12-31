@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { comboById, COMBOS, near, playing, warmth } from '../src/games/backbeat/combos.ts';
+import { comboById, COMBOS, near, playing, rings, warmth } from '../src/games/backbeat/combos.ts';
 import { soundById } from '../src/games/backbeat/sounds.ts';
 import { apply, newStage, type Stage } from '../src/games/backbeat/stage.ts';
 import { STYLE_IDS } from '../src/games/backbeat/styles/index.ts';
@@ -150,5 +150,35 @@ describe('warmth: how close the stage is to an unfound combo', () => {
     const s = put(['b1', 'l3']);
     s.style = 'chip';
     expect(warmth(s, true, new Set()).combo?.startsWith('chip') ?? true).toBe(true);
+  });
+});
+
+describe('rings: how much of an unfound combo each character helps play', () => {
+  const put = (sounds: string[]) => {
+    const s = newStage();
+    sounds.forEach((sound, slot) => apply(s, { t: 'put', slot, sound }));
+    return s;
+  };
+  test('an empty or silent character has no ring', () => {
+    expect(rings(newStage(), true, new Set()).every((x) => x === null)).toBe(true);
+  });
+  test('two of Night Shift: both rings at 2 of 3', () => {
+    const r = rings(put(['b1', 'l3']), true, new Set());
+    expect(r[0]).toBeCloseTo(2 / 3);
+    expect(r[1]).toBeCloseTo(2 / 3);
+    expect(r[2]).toBeNull();
+  });
+  test('a sound in no unfound combo of the style rings empty', () => {
+    const s = put(['b1', 'l3']);
+    expect(rings(s, true, new Set(['dusk-1']))[1]).toBe(0); // l3 is only in Night Shift
+  });
+  test('a muted character has no ring', () => {
+    const s = put(['b1', 'l3']);
+    apply(s, { t: 'mute', slot: 1 });
+    expect(rings(s, true, new Set())[1]).toBeNull();
+  });
+  test('the best combo a sound belongs to sets its ring', () => {
+    const r = rings(put(['b1', 'l3', 'v4']), true, new Set());
+    expect(r.slice(0, 3)).toEqual([1, 1, 1]);
   });
 });
