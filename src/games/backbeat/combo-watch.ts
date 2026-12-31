@@ -20,6 +20,8 @@ export class ComboWatch {
   private spent = new Set<ComboId>();
   private ever = new Set<ComboId>();
   private by = new Map<ComboId, Completer>();
+  /** Combos a load put on a stopped band (or that were loaded when it stopped): still the load's when it starts. */
+  private loaded = new Map<ComboId, Completer>();
   private booked: (Bonus & { until: number }) | null = null;
   private line: number | null = null;
 
@@ -29,10 +31,21 @@ export class ComboWatch {
   /** After every change to the stage (or the band starting): who made it. */
   changed(s: Stage, now: number, by: Completer): void {
     const on = new Set(playing(s, this.band));
+    if (!s.playing) {
+      // Stopped, nothing plays: remember which whole combos a load is behind, until one breaks.
+      const there = new Set(playing({ ...s, playing: true }, this.band));
+      for (const id of there) {
+        const was = this.since.has(id) ? this.by.get(id) : undefined;
+        if (by.load) this.loaded.set(id, by);
+        else if (was?.load) this.loaded.set(id, was);
+      }
+      for (const id of [...this.loaded.keys()]) if (!there.has(id)) this.loaded.delete(id);
+    }
     for (const id of on)
       if (!this.since.has(id)) {
         this.since.set(id, now);
-        this.by.set(id, by);
+        this.by.set(id, this.loaded.get(id) ?? by);
+        this.loaded.delete(id);
       }
     for (const id of [...this.since.keys()])
       if (!on.has(id)) {

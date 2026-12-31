@@ -329,3 +329,87 @@ test('a page that joins during a bonus plays the rest of it', async ({ browser }
   await inBackbeat(bo, 'Bob');
   expect(Math.abs((await bonusAt(bo)) - at)).toBeLessThan(0.02);
 });
+
+const say = (p: Page) => p.locator('.bb-say');
+async function putAll(p: Page, sounds: string[], from = 0) {
+  for (const [i, s] of sounds.entries()) {
+    await p.keyboard.press(String(from + i + 1));
+    await p.locator(`.bb-tray [data-sound="${s}"]`).click();
+    await expect.poll(async () => ((await bb(p, 'stage')) as { slots: { sound: string }[] }).slots[from + i].sound).toBe(s);
+  }
+}
+/** Ana finds Night Shift; both see it. */
+async function anaFinds(ana: Page, bo: Page) {
+  await nightShift(ana);
+  await expect(say(bo)).toHaveText('Ana found Night Shift! (1 of 12)', { timeout: 30_000 });
+}
+
+test('a first find shows a line and fills the album for everyone', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const ana = await visit(browser);
+  const bo = await visit(browser);
+  await inBackbeat(ana, 'Ana');
+  await inBackbeat(bo, 'Bob');
+  await anaFinds(ana, bo);
+  for (const p of [ana, bo]) await expect(p.locator('.bb-album')).toHaveText('Album 1/12');
+  await bo.locator('.bb-album').click();
+  const row = bo.locator('[data-combo="dusk-1"]');
+  for (const id of ['b1', 'l3', 'v4']) await expect(row).toContainText((await bo.locator(`.bb-tray [data-sound="${id}"]`).textContent())!);
+  await expect(row).toContainText('Ana');
+  await expect(row).toContainText(await bo.evaluate(() => new Date().toLocaleDateString()));
+});
+
+test('Load puts a found combo on free characters, in its style', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const ana = await visit(browser);
+  const bo = await visit(browser);
+  await inBackbeat(ana, 'Ana');
+  await inBackbeat(bo, 'Bob');
+  await anaFinds(ana, bo);
+  await putAll(ana, ['c1', 'c2', 'c3']); // Night Shift is gone
+  await ana.locator('.bb-style').selectOption('chip');
+  await expect.poll(async () => ((await bb(bo, 'stage')) as { bpm: number }).bpm).toBe(128);
+  const before = ((await bb(bo, 'bonuses')) as unknown[]).length;
+  await bo.locator('.bb-album').click();
+  await bo.locator('[data-tab="dusk"]').click();
+  await bo.locator('[data-combo="dusk-1"] .bb-combo-load').click();
+  await expect.poll(async () => {
+    const s = (await bb(bo, 'stage')) as { style: string; bpm: number; slots: { sound: string | null }[] };
+    return [s.style, s.bpm, ['b1', 'l3', 'v4'].every((x) => s.slots.slice(3).some((y) => y.sound === x))];
+  }).toEqual(['dusk', 100, true]);
+  await expect.poll(async () => ((await bb(bo, 'bonuses')) as unknown[]).length, { timeout: 30_000 }).toBeGreaterThan(before);
+  for (const p of [ana, bo]) await expect(p.locator('.bb-album')).toHaveText('Album 1/12');
+});
+
+test('Load with too few free characters says so and changes nothing', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const ana = await visit(browser);
+  const bo = await visit(browser);
+  await inBackbeat(ana, 'Ana');
+  await inBackbeat(bo, 'Bob');
+  await anaFinds(ana, bo);
+  await putAll(ana, ['c1', 'c2', 'c3', 'c4', 'c5', 'v1', 'v2', 'v3'], 0); // every character is Ana's
+  const before = await bb(bo, 'stage');
+  await bo.locator('.bb-album').click();
+  await bo.locator('[data-combo="dusk-1"] .bb-combo-load').click();
+  await expect(say(bo)).toHaveText('Needs 3 free characters.');
+  await bo.waitForTimeout(500);
+  expect(await bb(bo, 'stage')).toEqual(before);
+});
+
+test('a found combo does not hint', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const ana = await visit(browser);
+  const bo = await visit(browser);
+  await inBackbeat(ana, 'Ana');
+  await inBackbeat(bo, 'Bob');
+  await putAll(ana, ['b1', 'l3']);
+  await expect(ana.locator('.bb-album')).toHaveClass(/warm/);
+  await putAll(ana, ['v4'], 2);
+  await expect(say(bo)).toHaveText('Ana found Night Shift! (1 of 12)', { timeout: 30_000 });
+  await ana.keyboard.press('3');
+  await ana.keyboard.press('m');
+  await expect.poll(async () => ((await bb(ana, 'stage')) as { slots: { mute: boolean }[] }).slots[2].mute).toBe(true);
+  await ana.waitForTimeout(300);
+  await expect(ana.locator('.bb-album')).not.toHaveClass(/warm/);
+});

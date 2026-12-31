@@ -500,6 +500,115 @@ body.out #game {
   left: 8px;
   opacity: 0.6;
 }
+/* The album of found combos. Warm: one sound short of an unfound combo. */
+.bb-album.warm {
+  box-shadow: 0 0 12px #ffd36b;
+  border-color: #ffd36b;
+}
+/* The warmth meter: pips fill as the band nears a combo nobody has found. */
+.bb-heat {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  z-index: 2;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #12111fcc;
+  font-size: 0.8rem;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bb-heat[hidden] {
+  display: none;
+}
+.bb-heat b {
+  display: flex;
+  gap: 4px;
+}
+.bb-heat i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid #ffffff60;
+}
+.bb-heat i.lit {
+  background: #ffd36b;
+  border-color: #ffd36b;
+}
+.bb-heat.warm i.lit {
+  animation: bb-pulse 0.9s ease-in-out infinite alternate;
+}
+.bb-heat.full i.lit {
+  background: #7dffb0;
+  border-color: #7dffb0;
+  animation: bb-pulse 0.25s ease-in-out infinite alternate;
+}
+@keyframes bb-pulse {
+  to {
+    box-shadow: 0 0 10px currentColor, 0 0 6px #ffd36b;
+    transform: scale(1.25);
+  }
+}
+.bb-char.hot {
+  filter: drop-shadow(0 0 10px #ffd36b);
+}
+.bb-close {
+  color: #ffd36b;
+  font-weight: bold;
+}
+.bb-album-panel {
+  position: fixed;
+  top: 44px;
+  right: 270px;
+  z-index: 5;
+  width: min(340px, 60vw);
+  max-height: 70vh;
+  overflow: auto;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid #ffffff30;
+  border-radius: 8px;
+  background: #1b1d2ef2;
+}
+.bb-album-panel[hidden] {
+  display: none;
+}
+.bb-album-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.bb-album-tabs .chosen {
+  outline: 2px solid currentColor;
+}
+.bb-album-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.bb-album-list li {
+  display: grid;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #ffffff10;
+}
+.bb-album-list li[hidden] {
+  display: none;
+}
+.bb-album-list li:not(.found) span {
+  font-style: italic;
+  opacity: 0.7;
+}
+.bb-album-list .bb-combo-load {
+  justify-self: start;
+}
 /* A combo's bonus: its characters dance together. */
 .bb-char.bb-move svg {
   animation: bb-dance calc(var(--beat) * 2) ease-in-out infinite;

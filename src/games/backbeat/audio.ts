@@ -3,6 +3,7 @@ import { placeSound } from './place.ts';
 import { gateCatchUp, gateHeld, gateStop, type Hit, newPresses, planHits, planOn, type Remote, remoteHits, sameClock, type Segment } from './plan.ts';
 import { ROLES, type Role, soundById } from './sounds.ts';
 import { SLOTS, type Stage } from './stage.ts';
+import { styleOf } from './styles/index.ts';
 import { renderAll, renderBonus, renderHits } from './synth.ts';
 import { AHEAD } from './plan.ts';
 
@@ -193,6 +194,30 @@ export class Player {
     const until = c ? b.at + 2 * LOOP_BARS * barLength(c.bpm) : b.at;
     this.played = [...this.played, { id: b.id, at: b.at, until, keys: [] }].slice(-4);
   }
+
+  /** A find: a short rising arpeggio on the style's first chord, over the band. */
+  sting(): void {
+    const style = styleOf(this.clock?.style ?? 'dusk');
+    const notes = [...style.chords[0]].sort((x, y) => x - y);
+    const t0 = this.ctx.currentTime + 0.02;
+    [...notes, notes[0] + 12].forEach((n, i) => {
+      const at = t0 + i * 0.07;
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.value = 440 * 2 ** ((n + 12 - 69) / 12);
+      g.gain.setValueAtTime(0, at);
+      g.gain.linearRampToValueAtTime(0.18, at + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, at + 0.35);
+      o.connect(g).connect(this.master);
+      o.start(at);
+      o.stop(at + 0.4);
+    });
+    this.stings++;
+  }
+
+  /** How many stings played, for tests. */
+  stings = 0;
 
   /** The bonuses this page booked, for tests. */
   bonuses(): PlayedBonus[] {

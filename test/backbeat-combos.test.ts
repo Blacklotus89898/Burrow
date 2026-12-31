@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { comboById, COMBOS, playing } from '../src/games/backbeat/combos.ts';
+import { comboById, COMBOS, near, playing, warmth } from '../src/games/backbeat/combos.ts';
 import { soundById } from '../src/games/backbeat/sounds.ts';
 import { apply, newStage, type Stage } from '../src/games/backbeat/stage.ts';
 import { STYLE_IDS } from '../src/games/backbeat/styles/index.ts';
@@ -76,5 +76,79 @@ describe('playing', () => {
     apply(s, { t: 'put', slot: 7, sound: c().sounds[0] });
     expect(s.slots[0].sound).toBeNull();
     expect(playing(s, true)).toContain('dusk-1');
+  });
+});
+
+describe('near: one sound short of an unfound combo', () => {
+  const two = () => {
+    const s = newStage();
+    apply(s, { t: 'put', slot: 0, sound: 'b1' });
+    apply(s, { t: 'put', slot: 1, sound: 'l3' }); // dusk-1 is b1 l3 v4
+    return s;
+  };
+  test('all but one sound playing is near', () => {
+    expect(near(two(), true, new Set())).toBe(true);
+  });
+  test('a muted one does not count', () => {
+    const s = two();
+    apply(s, { t: 'mute', slot: 1 });
+    expect(near(s, true, new Set())).toBe(false);
+  });
+  test('a found combo is not near', () => {
+    expect(near(two(), true, new Set(['dusk-1']))).toBe(false);
+  });
+  test('the whole combo playing is not near', () => {
+    const s = two();
+    apply(s, { t: 'put', slot: 2, sound: 'v4' });
+    expect(near(s, true, new Set(['dusk-1']))).toBe(false);
+    expect(near(s, true, new Set())).toBe(false);
+  });
+  test('two short of a 4-sound combo is not near', () => {
+    const s = newStage();
+    apply(s, { t: 'put', slot: 0, sound: 'c2' });
+    apply(s, { t: 'put', slot: 1, sound: 'l1' }); // dusk-2 is c2 l1 v1 v5
+    expect(near(s, true, new Set())).toBe(false);
+  });
+  test('only the stage style counts', () => {
+    const s = two();
+    s.style = 'lofi';
+    expect(near(s, true, new Set())).toBe(false);
+  });
+});
+
+describe('warmth: how close the stage is to an unfound combo', () => {
+  const put = (sounds: string[]) => {
+    const s = newStage();
+    sounds.forEach((sound, slot) => apply(s, { t: 'put', slot, sound }));
+    return s;
+  };
+  test('nothing playing is cold', () => {
+    expect(warmth(newStage(), true, new Set())).toEqual({ have: 0, of: 0, combo: null, slots: [] });
+  });
+  test('two of Night Shift: 2 of 3, and the characters playing them', () => {
+    expect(warmth(put(['b1', 'l3']), true, new Set())).toEqual({ have: 2, of: 3, combo: 'dusk-1', slots: [0, 1] });
+  });
+  test('the closest combo wins: fewest sounds missing', () => {
+    const w = warmth(put(['c2', 'b1', 'l3']), true, new Set());
+    expect(w.combo).toBe('dusk-1');
+    expect(w.slots).toEqual([1, 2]);
+  });
+  test('a found combo does not warm', () => {
+    expect(warmth(put(['b1', 'l3']), true, new Set(['dusk-1'])).combo).not.toBe('dusk-1');
+  });
+  test('a muted sound does not count', () => {
+    const s = put(['b1', 'l3']);
+    apply(s, { t: 'mute', slot: 1 });
+    const w = warmth(s, true, new Set());
+    expect(w.slots).not.toContain(1);
+    expect(w.have).toBe(1);
+  });
+  test('the whole combo playing is full', () => {
+    expect(warmth(put(['b1', 'l3', 'v4']), true, new Set())).toMatchObject({ have: 3, of: 3, combo: 'dusk-1' });
+  });
+  test('another style is cold', () => {
+    const s = put(['b1', 'l3']);
+    s.style = 'chip';
+    expect(warmth(s, true, new Set()).combo?.startsWith('chip') ?? true).toBe(true);
   });
 });

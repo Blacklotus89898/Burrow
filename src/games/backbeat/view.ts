@@ -1,7 +1,8 @@
 import type { OpenView } from '../view.ts';
 import { Player } from './audio.ts';
 import { barAt, barLength, barStart, BEATS, type Clock, LOOP_BARS, type Part, nextBar, TEMPO } from './beat.ts';
-import { comboById } from './combos.ts';
+import type { Found } from './album.ts';
+import { comboById, COMBOS, type ComboId, warmth } from './combos.ts';
 import { type Claims, slotOf } from './online.ts';
 import { listenStage } from './plan.ts';
 import type { BackbeatMsg, RoundMsg } from './room.ts';
@@ -27,7 +28,7 @@ const HATS: Record<Role, string> = {
 
 const PAGE = `
   <div class="backbeat">
-    <div class="bb-stage"></div>
+    <div class="bb-stage"><p class="bb-heat" hidden title="How close the band is to a combo nobody has found"><span>Combo</span> <b></b></p></div>
     <div class="bb-side">
       <p class="bb-bar" aria-live="off"></p>
       <div class="bb-modes" role="group" aria-label="Mode">
@@ -49,6 +50,11 @@ const PAGE = `
         <button type="button" class="bb-surprise" title="A random band on the free characters and your own">Surprise</button>
         <button type="button" class="bb-drop" title="Everything but the Beats drops out for one bar, for everyone (D)">Drop</button>
         <button type="button" class="bb-switch" disabled title="The whole band moves to the other part on the next bar, for everyone (C)">Chorus</button>
+      </div>
+      <button type="button" class="bb-album" aria-expanded="false" title="The combos found in this arcade">Album 0/${COMBOS.length}</button>
+      <div class="bb-album-panel" hidden>
+        <div class="bb-album-tabs" role="group" aria-label="Album style">${STYLE_IDS.map((id) => `<button type="button" data-tab="${id}">${styleOf(id).name}</button>`).join('')}</div>
+        <ul class="bb-album-list"></ul>
       </div>
       <button type="button" class="bb-letgo" hidden title="Free this character for somebody else">Let go</button>
       <button type="button" class="bb-visuals" hidden title="Bashboard in a second window, moving with the jam">Visuals</button>
@@ -142,6 +148,9 @@ export const openBackbeat: OpenView = (root, me) => {
   }
 
   const say = (text: string) => ($('.bb-say').textContent = text);
+  let album: Found[] = []; // the arcade's finds, known combos only
+  let albumTab: StyleId = 'dusk';
+  let warm = false; // one sound short of an unfound combo
   /** Online, Solo is this page's own: which characters it soloes, over the shared stage. */
   const mySolo = new Set<number>();
   const withMySolo = (s: Stage): Stage => ({ ...s, slots: s.slots.map((x, i) => ({ ...x, solo: mySolo.has(i) })) });
@@ -298,6 +307,103 @@ export const openBackbeat: OpenView = (root, me) => {
     $('.bb-band').hidden = round?.phase !== 'results';
     $('.backbeat').dataset.round = round?.phase ?? '';
     for (const q of ['.bb-style', '.bb-tempo', '.bb-load', '.bb-surprise', '.bb-drop', '[data-act="playing"]']) $<HTMLInputElement>(q).disabled = !!round;
+    showWarm();
+  }
+
+  /** Getting warmer: lights the Album button, and says so once when it lights. Names nothing. */
+  function showWarm(): void {
+    const look = !round || (building() && !!round.mine);
+    const w = look ? warmth(stage, online && !building(), new Set(album.map((f) => f.id))) : null;
+    const close = !!w?.combo && w.of - w.have === 1;
+    const full = !!w?.combo && w.have === w.of;
+    if (close && !warm) say("Something's close…");
+    warm = close;
+    $('.bb-album').classList.toggle('warm', warm);
+    const heat = $('.bb-heat');
+    heat.hidden = !w?.combo;
+    heat.classList.toggle('warm', close);
+    heat.classList.toggle('full', full);
+    const pips = heat.querySelector('b')!;
+    const key = w?.combo ? `${w.have}/${w.of}` : '';
+    if (pips.dataset.key !== key) {
+      pips.dataset.key = key;
+      pips.replaceChildren(
+        ...Array.from({ length: w?.of ?? 0 }, (_, i) => {
+          const pip = document.createElement('i');
+          if (i < w!.have) pip.className = 'lit';
+          return pip;
+        }),
+      );
+    }
+    const hot = new Set(close || full ? w!.slots : []);
+    chars.forEach((b, i) => b.classList.toggle('hot', hot.has(i)));
+    for (const li of root.querySelectorAll<HTMLElement>('.bb-album-list li')) {
+      const mark = li.querySelector<HTMLElement>('.bb-close');
+      if (mark) mark.hidden = !(close && li.dataset.combo === w!.combo);
+    }
+  }
+
+  /** The album panel: found combos with their recipe, who and when, and Load; the rest name and hint. */
+  function renderAlbum(): void {
+    $('.bb-album').textContent = `Album ${album.length}/${COMBOS.length}`;
+    for (const b of root.querySelectorAll<HTMLButtonElement>('[data-tab]')) b.classList.toggle('chosen', b.dataset.tab === albumTab);
+    const list = $('.bb-album-list');
+    list.replaceChildren(
+      ...COMBOS.map((c) => {
+        const li = document.createElement('li');
+        li.dataset.combo = c.id;
+        li.hidden = c.style !== albumTab;
+        const f = album.find((x) => x.id === c.id);
+        const name = document.createElement('b');
+        name.textContent = c.name;
+        const what = document.createElement('span');
+        what.textContent = f ? c.sounds.map((x) => soundName(c.style, x)).join(' + ') : c.hint;
+        li.append(name, what);
+        li.classList.toggle('found', !!f);
+        if (!f) {
+          const mark = document.createElement('em');
+          mark.className = 'bb-close';
+          mark.textContent = 'close!';
+          mark.hidden = true;
+          li.append(mark);
+        }
+        if (f) {
+          const who = document.createElement('small');
+          who.textContent = `${f.by} · ${new Date(f.at).toLocaleDateString()}`;
+          const load = document.createElement('button');
+          load.type = 'button';
+          load.className = 'bb-combo-load';
+          load.textContent = 'Load';
+          load.disabled = !!round;
+          load.addEventListener('click', () => loadCombo(c.id));
+          li.append(who, load);
+        }
+        return li;
+      }),
+    );
+    showWarm(); // the close mark on the new rows
+  }
+
+  /** Puts a found combo on the band: its sounds on free and own empty characters, in its style. */
+  function loadCombo(id: ComboId): void {
+    const c = comboById(id);
+    if (!c || round) return;
+    const st: Stage = structuredClone(band);
+    if (st.style !== c.style) {
+      st.style = c.style;
+      st.bpm = styleOf(c.style).tempo;
+    }
+    const need: string[] = [];
+    for (const x of c.sounds) {
+      const i = st.slots.findIndex((y) => y.sound === x);
+      const y = st.slots[i];
+      if (i >= 0 && mine(i)) Object.assign(y, { on: true, mute: false, mode: 'loop' });
+      else if (!(i >= 0 && y.on && !y.mute && y.mode === 'loop')) need.push(x);
+    }
+    const free = st.slots.flatMap((y, i) => (!y.sound && mine(i) ? [i] : []));
+    if (need.length > free.length) return void say(`Needs ${need.length} free character${need.length === 1 ? '' : 's'}.`);
+    need.forEach((x, k) => Object.assign(st.slots[free[k]], { sound: x, on: true, mute: false, solo: false, mode: 'loop' }));
+    act({ t: 'load', code: encode(st) });
   }
 
   /** Builds the vote buttons and the results, once per round message (never during a click). */
@@ -501,6 +607,26 @@ export const openBackbeat: OpenView = (root, me) => {
   // Online the room keeps the tempo, fills only free characters and your own, and skips sounds a friend has.
   $('.bb-drop').addEventListener('click', () => move({ t: 'drop' }), on);
   $('.bb-switch').addEventListener('click', switchPart, on);
+  $('.bb-album').addEventListener(
+    'click',
+    () => {
+      const panel = $('.bb-album-panel');
+      panel.hidden = !panel.hidden;
+      $('.bb-album').setAttribute('aria-expanded', String(!panel.hidden));
+      if (!panel.hidden) albumTab = stage.style;
+      renderAlbum();
+    },
+    on,
+  );
+  for (const b of root.querySelectorAll<HTMLButtonElement>('[data-tab]'))
+    b.addEventListener(
+      'click',
+      () => {
+        albumTab = b.dataset.tab as StyleId;
+        renderAlbum();
+      },
+      on,
+    );
   $('.bb-surprise').addEventListener('click', () => act({ t: 'load', code: encode(surprise(stage)) }), on);
   $('.bb-go').addEventListener('click', () => send?.({ t: 'round', minutes: Number($<HTMLSelectElement>('.bb-minutes').value) }), on);
   $('.bb-cancel').addEventListener('click', () => send?.({ t: 'cancel' }), on);
@@ -752,8 +878,23 @@ export const openBackbeat: OpenView = (root, me) => {
         }
         stage = current();
         renderRound();
+        renderAlbum(); // Load waits during a round
         follow(); // a builder's own bonus comes with round messages
         draw();
+        return;
+      }
+      if (m.t === 'album') {
+        album = m.found;
+        renderAlbum();
+        showWarm();
+        return;
+      }
+      if (m.t === 'found') {
+        if (!album.some((f) => f.id === m.id)) album = [...album, { id: m.id, by: m.by, at: m.at }];
+        say(`${m.by === me ? 'You' : m.by} found ${comboById(m.id)?.name ?? m.id}! (${m.count} of ${COMBOS.length})`);
+        player?.sting();
+        renderAlbum();
+        showWarm();
         return;
       }
       if (m.t !== 'stage') return; // tick: only says the connection is alive
