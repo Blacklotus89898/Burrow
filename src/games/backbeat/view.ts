@@ -2,7 +2,7 @@ import type { OpenView } from '../view.ts';
 import { Player } from './audio.ts';
 import { barAt, barLength, barStart, BEATS, type Clock, LOOP_BARS, type Part, nextBar, TEMPO } from './beat.ts';
 import type { Found } from './album.ts';
-import { comboById, COMBOS, type ComboId, near } from './combos.ts';
+import { comboById, COMBOS, type ComboId, warmth } from './combos.ts';
 import { type Claims, slotOf } from './online.ts';
 import { listenStage } from './plan.ts';
 import type { BackbeatMsg, RoundMsg } from './room.ts';
@@ -28,7 +28,7 @@ const HATS: Record<Role, string> = {
 
 const PAGE = `
   <div class="backbeat">
-    <div class="bb-stage"></div>
+    <div class="bb-stage"><p class="bb-heat" hidden title="How close the band is to a combo nobody has found"><span>Combo</span> <b></b></p></div>
     <div class="bb-side">
       <p class="bb-bar" aria-live="off"></p>
       <div class="bb-modes" role="group" aria-label="Mode">
@@ -313,10 +313,34 @@ export const openBackbeat: OpenView = (root, me) => {
   /** Getting warmer: lights the Album button, and says so once when it lights. Names nothing. */
   function showWarm(): void {
     const look = !round || (building() && !!round.mine);
-    const now = look && near(stage, online && !building(), new Set(album.map((f) => f.id)));
-    if (now && !warm) say("Something's close…");
-    warm = now;
+    const w = look ? warmth(stage, online && !building(), new Set(album.map((f) => f.id))) : null;
+    const close = !!w?.combo && w.of - w.have === 1;
+    const full = !!w?.combo && w.have === w.of;
+    if (close && !warm) say("Something's close…");
+    warm = close;
     $('.bb-album').classList.toggle('warm', warm);
+    const heat = $('.bb-heat');
+    heat.hidden = !w?.combo;
+    heat.classList.toggle('warm', close);
+    heat.classList.toggle('full', full);
+    const pips = heat.querySelector('b')!;
+    const key = w?.combo ? `${w.have}/${w.of}` : '';
+    if (pips.dataset.key !== key) {
+      pips.dataset.key = key;
+      pips.replaceChildren(
+        ...Array.from({ length: w?.of ?? 0 }, (_, i) => {
+          const pip = document.createElement('i');
+          if (i < w!.have) pip.className = 'lit';
+          return pip;
+        }),
+      );
+    }
+    const hot = new Set(close || full ? w!.slots : []);
+    chars.forEach((b, i) => b.classList.toggle('hot', hot.has(i)));
+    for (const li of root.querySelectorAll<HTMLElement>('.bb-album-list li')) {
+      const mark = li.querySelector<HTMLElement>('.bb-close');
+      if (mark) mark.hidden = !(close && li.dataset.combo === w!.combo);
+    }
   }
 
   /** The album panel: found combos with their recipe, who and when, and Load; the rest name and hint. */
@@ -336,6 +360,13 @@ export const openBackbeat: OpenView = (root, me) => {
         what.textContent = f ? c.sounds.map((x) => soundName(c.style, x)).join(' + ') : c.hint;
         li.append(name, what);
         li.classList.toggle('found', !!f);
+        if (!f) {
+          const mark = document.createElement('em');
+          mark.className = 'bb-close';
+          mark.textContent = 'close!';
+          mark.hidden = true;
+          li.append(mark);
+        }
         if (f) {
           const who = document.createElement('small');
           who.textContent = `${f.by} · ${new Date(f.at).toLocaleDateString()}`;
@@ -350,6 +381,7 @@ export const openBackbeat: OpenView = (root, me) => {
         return li;
       }),
     );
+    showWarm(); // the close mark on the new rows
   }
 
   /** Puts a found combo on the band: its sounds on free and own empty characters, in its style. */

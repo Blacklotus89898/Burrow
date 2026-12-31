@@ -10,14 +10,12 @@ export const COMBOS: Combo[] = STYLE_IDS.flatMap((style) => styleOf(style).combo
 export const comboById = (id: string): Combo | undefined => COMBOS.find((c) => c.id === id);
 
 /** The sounds a stage plays now. band: the shared band online, where Solo is each page's own. */
+function plays(s: Stage, band: boolean, i: number): boolean {
+  const x = s.slots[i];
+  return s.playing && !!x.sound && (band ? x.on && !x.mute && x.mode === 'loop' : audible(s, i));
+}
 function sounding(s: Stage, band: boolean): Set<string> {
-  if (!s.playing) return new Set();
-  return new Set(
-    s.slots.flatMap((x, i) => {
-      const plays = band ? x.on && !x.mute && x.mode === 'loop' : audible(s, i);
-      return plays && x.sound ? [x.sound] : [];
-    }),
-  );
+  return new Set(s.slots.flatMap((x, i) => (plays(s, band, i) ? [x.sound!] : [])));
 }
 
 /** Ids of the combos the stage plays now, in list order. */
@@ -30,4 +28,23 @@ export function playing(s: Stage, band: boolean): ComboId[] {
 export function near(s: Stage, band: boolean, found: Set<ComboId>): boolean {
   const on = sounding(s, band);
   return COMBOS.some((c) => c.style === s.style && !found.has(c.id) && c.sounds.filter((x) => !on.has(x)).length === 1);
+}
+
+/** How close the stage is: have of the closest unfound combo's sounds play, on the characters in slots. */
+export type Warmth = { have: number; of: number; combo: ComboId | null; slots: number[] };
+
+/** The unfound combo of the stage's style with the fewest sounds missing (list order breaks ties); cold when none plays. */
+export function warmth(s: Stage, band: boolean, found: Set<ComboId>): Warmth {
+  const on = sounding(s, band);
+  let best: Combo | null = null;
+  let have = 0;
+  for (const c of COMBOS) {
+    if (c.style !== s.style || found.has(c.id)) continue;
+    const n = c.sounds.filter((x) => on.has(x)).length;
+    if (n > 0 && (!best || c.sounds.length - n < best.sounds.length - have)) [best, have] = [c, n];
+  }
+  if (!best) return { have: 0, of: 0, combo: null, slots: [] };
+  const sounds = new Set<string>(best.sounds);
+  const slots = s.slots.flatMap((x, i) => (plays(s, band, i) && sounds.has(x.sound!) ? [i] : []));
+  return { have, of: best.sounds.length, combo: best.id, slots };
 }

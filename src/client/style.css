@@ -505,6 +505,59 @@ body.out #game {
   box-shadow: 0 0 12px #ffd36b;
   border-color: #ffd36b;
 }
+/* The warmth meter: pips fill as the band nears a combo nobody has found. */
+.bb-heat {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  z-index: 2;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #12111fcc;
+  font-size: 0.8rem;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bb-heat[hidden] {
+  display: none;
+}
+.bb-heat b {
+  display: flex;
+  gap: 4px;
+}
+.bb-heat i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid #ffffff60;
+}
+.bb-heat i.lit {
+  background: #ffd36b;
+  border-color: #ffd36b;
+}
+.bb-heat.warm i.lit {
+  animation: bb-pulse 0.9s ease-in-out infinite alternate;
+}
+.bb-heat.full i.lit {
+  background: #7dffb0;
+  border-color: #7dffb0;
+  animation: bb-pulse 0.25s ease-in-out infinite alternate;
+}
+@keyframes bb-pulse {
+  to {
+    box-shadow: 0 0 10px currentColor, 0 0 6px #ffd36b;
+    transform: scale(1.25);
+  }
+}
+.bb-char.hot {
+  filter: drop-shadow(0 0 10px #ffd36b);
+}
+.bb-close {
+  color: #ffd36b;
+  font-weight: bold;
+}
 .bb-album-panel {
   position: fixed;
   top: 44px;

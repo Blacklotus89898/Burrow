@@ -61,7 +61,9 @@ The first time anyone in the arcade plays a combo by hand, it goes in the shared
 from Surprise or a save code plays its bonus but is not a find. A found combo has **Load**, which
 puts it on the free characters (and switches to its style); unfound ones show only a name and a
 hint. When all but one sound of an unfound combo is playing, the Album button glows and the page
-says "Something's close…", without naming what is missing. Finds in a round's Build are told when
+says "Something's close…", without naming what is missing: the characters playing its sounds glow
+and its Album row says "close!". A meter on the stage fills one pip per sound of the closest unfound
+combo that plays, and flashes when it is all there. Finds in a round's Build are told when
 the round ends. The album is kept in `backbeat-album.json` next to the world save.
 
 **Visuals** (shown when `BURROW_VISUALS_URL` is set) opens Bashboard in a second window, and its
